@@ -1,3 +1,4 @@
+import os
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
@@ -16,7 +17,7 @@ class Settings(BaseSettings):
 
     UNSPLASH_ACCESS_KEY: str
     
-    model_config = SettingsConfigDict(env_file="../.env")
+    model_config = SettingsConfigDict(env_file=f"{os.path.dirname(os.path.dirname(os.path.abspath(__file__)))}/.env", extra="ignore")
 
 
 settings= Settings()
