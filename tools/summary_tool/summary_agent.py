@@ -1,14 +1,21 @@
 import os
 from datetime import datetime, timedelta
+from pathlib import Path
+import sys
 
-from config.settings import settings
-from audio.orchestrator import orchestrators
 from langchain_core.prompts import PromptTemplate
 from langchain_core.tools import Tool
 from langchain_google_genai import ChatGoogleGenerativeAI
 
 from langchain.agents import AgentExecutor, create_react_agent
 
+# Add project root to path for imports
+project_root = Path(__file__).parent.parent.parent
+if str(project_root) not in sys.path:
+    sys.path.insert(0, str(project_root))
+
+from audio.orchestrator import orchestrators
+from config.settings import settings
 
 # --- Configuration ---
 SUMMARIES_DIR = "class_summaries"

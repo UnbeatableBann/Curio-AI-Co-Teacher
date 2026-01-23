@@ -28,7 +28,7 @@ except ImportError:
 
 
 class GeminiClient:
-    def __init__(self, model: str = "gemini-3-flash-preview"):
+    def __init__(self, model: str = "gemini-2.5-flash", max_retries: int = 3, base_delay: float = 1.0):
         if genai is None:
             raise RuntimeError("google package not installed.")
         self.api_key = settings.GEMINI_API_KEY
@@ -36,19 +36,67 @@ class GeminiClient:
             raise RuntimeError("GEMINI_API_KEY not set.")
         self.client = genai.Client(api_key=self.api_key)
         self.model = model
+        self.max_retries = max_retries
+        self.base_delay = base_delay
+
+    def _is_retryable_error(self, error: Exception) -> bool:
+        """Check if an error is retryable (503, 429, etc.)"""
+        error_str = str(error).lower()
+        error_dict = {}
+        
+        # Try to extract error code from exception
+        if hasattr(error, 'error'):
+            if isinstance(error.error, dict):
+                error_dict = error.error
+            elif hasattr(error.error, '__dict__'):
+                error_dict = error.error.__dict__
+        
+        # Check for retryable status codes
+        status_code = error_dict.get('code', 0)
+        if status_code in [503, 429, 500, 502, 504]:
+            return True
+        
+        # Check error message for retryable patterns
+        if any(keyword in error_str for keyword in ['overloaded', 'unavailable', 'rate limit', 'timeout', '503', '429']):
+            return True
+        
+        return False
 
     async def generate(
         self, prompt: str, temperature: float = 0.2, max_tokens: int = 512
     ) -> str:
         print("Generating with Gemini LLM...")
-        resp = await asyncio.to_thread(
-            self.client.models.generate_content,
-            model=self.model,
-            contents=prompt,
-            config={"temperature": temperature},
-        )
-
-        return resp.text
+        
+        last_error = None
+        for attempt in range(self.max_retries):
+            try:
+                resp = await asyncio.to_thread(
+                    self.client.models.generate_content,
+                    model=self.model,
+                    contents=prompt,
+                    config={"temperature": temperature},
+                )
+                return resp.text
+                
+            except Exception as e:
+                last_error = e
+                
+                # Check if error is retryable
+                if self._is_retryable_error(e) and attempt < self.max_retries - 1:
+                    delay = self.base_delay * (2 ** attempt)  # Exponential backoff
+                    print(f"API error (attempt {attempt + 1}/{self.max_retries}): {e}")
+                    print(f"Retrying in {delay:.1f} seconds...")
+                    await asyncio.sleep(delay)
+                    continue
+                else:
+                    # Non-retryable error or max retries reached
+                    print(f"Error during generation: {e}")
+                    if hasattr(e, 'error') and isinstance(e.error, dict):
+                        print(f"Error details: {e.error}")
+                    raise
+        
+        # If we get here, all retries failed
+        raise RuntimeError(f"Failed to generate after {self.max_retries} attempts. Last error: {last_error}")
 
 
 # ----------------------------
@@ -186,7 +234,7 @@ class Reasoner:
         - transitions that indicate missing scaffolding
 
         Actions type can be:
-        - "quiz": generate a short quiz. Use only AFTER certain topic covered
+        - "quiz": generate a short quiz. Use only AFTER certain topic or subtopic covered
         - "image": generate a relevant image.
         - "3D model": generate a relevant 3D model.
         - "summary": provide a concise summary. Use only at topic end.
@@ -410,13 +458,28 @@ class BrainRunner:
                         "transcript": transcript,
                         "reasoner": self.reasoner,
                     }
-                    result = await self.graph.ainvoke(self.state)
-                    self.state = BrainState(**result)
-                    #print("Summary: ", self.state)
+                    try:
+                        result = await self.graph.ainvoke(self.state)
+                        self.state = BrainState(**result)
+                        #print("Summary: ", self.state)
+                    except Exception as graph_error:
+                        print(f"Error during graph execution: {graph_error}")
+                        # Continue loop even if graph execution fails
+                        # This allows the system to recover from transient errors
 
-            except Exception as e:
-                print("Error during loop:", e)
+            except StopIteration:
+                print("Transcript generator exhausted. Stopping...")
                 break
+            except KeyboardInterrupt:
+                print("Interrupted by user. Stopping...")
+                break
+            except Exception as e:
+                print(f"Error during loop: {e}")
+                # Log error but continue running to allow recovery
+                # Only break on critical errors that prevent continuation
+                if "GEMINI_API_KEY" in str(e) or "not installed" in str(e).lower():
+                    print("Critical error detected. Stopping...")
+                    break
             #break
             await asyncio.sleep(5)  # cycle every 5 seconds
 

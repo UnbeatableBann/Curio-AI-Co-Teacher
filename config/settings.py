@@ -16,7 +16,7 @@ class Settings(BaseSettings):
 
     UNSPLASH_ACCESS_KEY: str
     
-    model_config = SettingsConfigDict(env_file="../.env")
+    model_config = SettingsConfigDict(env_file=".env")
 
 
 settings= Settings()
