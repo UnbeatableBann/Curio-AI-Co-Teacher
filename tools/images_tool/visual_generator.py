@@ -2,6 +2,21 @@ import asyncio
 import base64
 from typing import Any, Dict, List, TypedDict
 import aiohttp
+import sys
+import os
+from pathlib import Path
+
+# Add 'tools' directory to sys.path
+current_dir = Path(__file__).resolve().parent
+tools_dir = current_dir.parent
+if str(tools_dir) not in sys.path:
+    sys.path.insert(0, str(tools_dir))
+
+# Add project root
+project_root = tools_dir.parent
+if str(project_root) not in sys.path:
+    sys.path.insert(0, str(project_root))
+
 from langgraph.graph import StateGraph, END, START
 import requests
 
@@ -11,6 +26,7 @@ from images_tool.image_sources import (
     search_google,
     search_unsplash,
     search_openverse,
+    search_duckduckgo,
     search_faiss_by_text,
     evaluate_images_with_clip,
 )
@@ -25,6 +41,7 @@ class ImageSearchState(TypedDict):
     google_results: List[Dict[str, Any]]
     unsplash_results: List[Dict[str, Any]]
     openverse_results: List[Dict[str, Any]]
+    ddg_results: List[Dict[str, Any]]
     validated_external_images: List[Dict[str, Any]]
     final_images: List[Dict[str, Any]]
     _stop: bool
@@ -71,31 +88,31 @@ async def external_sources_node(state: ImageSearchState) -> ImageSearchState:
     google_task = search_google(state["session"], state["query"], num=5)
     unsplash_task = search_unsplash(state["session"], state["query"], num=5)
     openverse_task = search_openverse(state["session"], state["query"], num=5)
+    ddg_task = search_duckduckgo(state["session"], state["query"], num=5)
 
-    google_results, unsplash_results, openverse_results = await asyncio.gather(
-        google_task, unsplash_task, openverse_task
+    google_results, unsplash_results, openverse_results, ddg_results = await asyncio.gather(
+        google_task, unsplash_task, openverse_task, ddg_task
     )
 
     # Basic type-checks to catch upstream issues early
-    if not isinstance(google_results, list):
-        raise TypeError(f"search_google returned {type(google_results)}; expected list")
-    if not isinstance(unsplash_results, list):
-        raise TypeError(f"search_unsplash returned {type(unsplash_results)}; expected list")
-    if not isinstance(openverse_results, list):
-        raise TypeError(f"search_openverse returned {type(openverse_results)}; expected list")
+    if not isinstance(google_results, list): google_results = []
+    if not isinstance(unsplash_results, list): unsplash_results = []
+    if not isinstance(openverse_results, list): openverse_results = []
+    if not isinstance(ddg_results, list): ddg_results = []
 
     return {
         "google_results": google_results,
         "unsplash_results": unsplash_results,
         "openverse_results": openverse_results,
+        "ddg_results": ddg_results,
     }
 
 
 async def clip_eval_external_node(state: ImageSearchState) -> ImageSearchState:
     urls = []
-    for source in ["google_results", "unsplash_results", "openverse_results"]:
+    for source in ["google_results", "unsplash_results", "openverse_results", "ddg_results"]:
         urls += [item["url"] for item in state.get(source, []) if "url" in item]
-    validated = await evaluate_images_with_clip(state["query"], urls, "external")
+    validated = await evaluate_images_with_clip(state["query"], urls, "external", threshold=0.18) # Lowered threshold
     state["validated_external_images"] = validated
     return state
 
@@ -173,9 +190,7 @@ workflow.add_node("aggregator", aggregator_node)
 workflow.add_node("faiss_update", faiss_update_node)
 
 workflow.set_entry_point("faiss")
-workflow.add_edge(START, "faiss")
-workflow.add_edge(START, "multi_faiss")
-workflow.add_edge("faiss", "clip_eval_faiss")
+workflow.add_edge("faiss", "multi_faiss")
 workflow.add_edge("multi_faiss", "clip_eval_faiss")
 
 workflow.add_conditional_edges(
@@ -186,9 +201,9 @@ workflow.add_conditional_edges(
 
 workflow.add_edge("external_sources", "clip_eval_external")
 workflow.add_edge("clip_eval_external", "aggregator")
-#workflow.add_edge("aggregator", "faiss_update")
-#workflow.add_edge("faiss_update", END)
 workflow.add_edge("aggregator", END)
+# workflow.add_edge("aggregator", "faiss_update")
+# workflow.add_edge("faiss_update", END)
 
 graph = workflow.compile()
 
@@ -231,6 +246,7 @@ async def image_generator_tool(query: str):
             "google_results": [],
             "unsplash_results": [],
             "openverse_results": [],
+            "ddg_results": [],
             "validated_external_images": [],
             "final_images": [],
             "_stop": False,
@@ -241,6 +257,6 @@ async def image_generator_tool(query: str):
 
 
 if __name__ == "__main__":
-    query = "A beautiful sunset over the ocean"
+    query = " ch3oh chemical formula"
     result = asyncio.run(image_generator_tool(query))
     print("\n🚀 Final Result:", result)
