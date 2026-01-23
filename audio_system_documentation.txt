@@ -1,0 +1,249 @@
+Audio Recording & Transcription System Documentation
+
+This document explains the four core modules (recorder.py, wakeword.py,
+transcriber.py, orchestrator.py), what each file does, how they work
+internally, how to use them together, and how we solved their problems
+to make the system efficient, scalable, and production-ready.
+
+------------------------------------------------------------------------
+
+1. recorder.py – Audio Capture
+
+Purpose
+
+-   Captures continuous audio from the microphone using PyAudio.
+-   Delivers raw audio frames (16-bit PCM) to a callback function.
+-   Provides utility to save raw PCM to WAV files.
+
+How it Works
+
+-   Uses PyAudio in non-blocking mode (stream_callback) for low-latency
+    recording.
+-   Each chunk of audio triggers _internal_callback, which forwards raw
+    bytes to frame_callback.
+-   Frame callback signature:
+    (in_data, sample_rate, sample_width, channels).
+
+Usage
+
+    from recorder import AudioRecorder
+
+    def handle_frame(in_data, rate, width, channels):
+        print("Received frame:", len(in_data))
+
+    rec = AudioRecorder(rate=16000, chunk=1024, frame_callback=handle_frame)
+    rec.start()
+    # ... do something ...
+    rec.stop()
+    rec.close()
+
+Problems & Solutions
+
+-   Problem: PyAudio errors if frame_callback raises → handled with
+    try/except inside callback.
+-   Problem: Chunk size must match wake word detector requirements →
+    solved by buffering inside WakeWordDetector.
+-   Scalability: Recorder streams indefinitely without storing in memory
+    (frames written to disk via orchestrator).
+
+------------------------------------------------------------------------
+
+2. wakeword.py – Wake Word Detection
+
+Purpose
+
+-   Detects predefined wake words using Picovoice Porcupine.
+-   Triggers a callback when wake word detected.
+
+How it Works
+
+-   Buffers PCM bytes until it has exactly the frame length
+    (porcupine.frame_length * 2 bytes).
+-   Converts to 16-bit samples and calls porcupine.process().
+-   If detection index ≥ 0 → calls the registered callback.
+
+Usage
+
+    from wakeword import WakeWordDetector
+
+    def wake_triggered():
+        print("Wake word detected!")
+
+    wake = WakeWordDetector(keyword_paths="keyword.ppn", access_key="YOUR_KEY")
+    wake.start(callback=wake_triggered)
+
+    # feed PCM bytes from recorder
+    wake.process_frame(frame_bytes)
+
+Problems & Solutions
+
+-   Problem: Incoming frames may not align to Porcupine’s required frame
+    length.
+    -   Solution: Internal buffer collects bytes until a full frame is
+        ready.
+-   Problem: Language/environment noise can affect detection.
+    -   Solution: Use correct keyword file for your sample rate, adjust
+        sensitivity.
+
+------------------------------------------------------------------------
+
+3. transcriber.py – Transcription with Whisper
+
+Purpose
+
+-   Converts raw PCM audio or audio files into text using OpenAI
+    Whisper.
+
+How it Works
+
+-   Writes raw PCM to a temporary WAV file with correct header (mono,
+    16-bit, 16kHz).
+-   Calls whisper.transcribe() to produce text.
+-   Cleans up temporary files after use.
+
+Usage
+
+    from transcriber import Transcriber
+
+    tr = Transcriber(model_name="small")
+    text = tr.transcribe_file("audio.wav")
+    print(text)
+
+Problems & Solutions
+
+-   Problem: Whisper guesses wrong language.
+    -   Solution: Pass language="en" (or desired language) when calling
+        transcribe_bytes or transcribe_file.
+-   Problem: Long sessions → transcription is slow.
+    -   Solution: For production, transcribe incrementally or in chunks.
+
+------------------------------------------------------------------------
+
+4. orchestrator.py – System Coordinator
+
+Purpose
+
+-   Ties everything together:
+    -   Continuous class recording to file.
+    -   Wake word detection to trigger short command capture.
+    -   Transcribe short commands immediately.
+    -   Finalize full session → save WAV + transcript.
+    -   Provide live transcription (without stopping).
+
+How it Works
+
+-   Continuous recording: Writes raw PCM frames to
+    session_xxx/class_audio.pcm.
+-   Wake word detection: Calls on_wake_word_detected().
+-   Command recording: Buffers ~4 seconds, then transcribes with
+    Whisper.
+-   Finalization: Converts PCM → WAV, transcribes full session, saves
+    transcript text file.
+-   Live transcription: Reads current PCM and transcribes without
+    stopping session.
+
+Usage
+
+    from orchestrator import ContinuousClassRecorder
+    from transcriber import Transcriber
+
+    def on_command(text):
+        print("Command:", text)
+
+    tr = Transcriber("small")
+    orch = ContinuousClassRecorder(tr, command_callback=on_command)
+
+    # attach wakeword
+    # feed frames from recorder: orch.audio_callback(frame, rate, width, channels)
+
+    # get live transcription
+    print(orch.get_live_transcription())
+
+    # stop and finalize session
+    result = orch.stop_and_finalize()
+
+Problems & Solutions
+
+-   Problem: Writing WAV incrementally breaks headers.
+    -   Solution: Write raw PCM to disk, generate WAV header only on
+        finalize.
+-   Problem: Whisper not thread-safe.
+    -   Solution: All transcription calls guarded by threading.Lock().
+-   Problem: Command and class audio mixing.
+    -   Solution: Separate buffers: one for continuous PCM file, one for
+        command frames.
+-   Scalability: Supports long recordings by streaming raw PCM instead
+    of memory buffering.
+
+------------------------------------------------------------------------
+
+5. Putting It All Together
+
+main.py Example
+
+    from recorder import AudioRecorder
+    from wakeword import WakeWordDetector
+    from transcriber import Transcriber
+    from orchestrator import ContinuousClassRecorder
+    import time
+
+    def on_command(text):
+        print("Command recognized:", text)
+
+    tr = Transcriber("small")
+    orch = ContinuousClassRecorder(tr, command_callback=on_command)
+
+    wake = WakeWordDetector("keyword.ppn", access_key="YOUR_KEY")
+    wake.start(callback=orch.on_wake_word_detected)
+    orch.attach_wake_detector(wake)
+
+    rec = AudioRecorder(rate=16000, chunk=1024, frame_callback=orch.audio_callback)
+    rec.start()
+
+    try:
+        while True:
+            time.sleep(1)
+    except KeyboardInterrupt:
+        rec.stop(); rec.close(); wake.stop()
+        result = orch.stop_and_finalize()
+        print(result)
+
+------------------------------------------------------------------------
+
+6. Efficiency & Production Considerations
+
+-   Incremental transcription: For long classes, run Whisper
+    periodically on new chunks instead of whole file each time.
+-   Language forcing: Always pass language="en" if you want consistent
+    English transcription.
+-   Error handling: All modules catch and log exceptions to prevent
+    silent failures.
+-   Resource cleanup: Recorder closes PyAudio; Wakeword deletes
+    Porcupine; Orchestrator closes files.
+-   Scalability: Works for hours-long sessions since only raw PCM is
+    streamed to disk.
+
+------------------------------------------------------------------------
+
+7. Where Your Data is Saved
+
+-   Continuous audio →
+    recordings/session_<timestamp>/class_audio_<timestamp>.wav
+-   Continuous transcript → transcripts/transcript_<timestamp>.txt
+-   Command transcriptions → delivered via callback (can be saved
+    separately if needed).
+
+------------------------------------------------------------------------
+
+✅ Summary
+
+-   recorder.py: Captures raw audio, delivers frames.
+-   wakeword.py: Detects wake words, triggers callback.
+-   transcriber.py: Converts audio → text with Whisper.
+-   orchestrator.py: Coordinates everything, manages sessions, saves
+    audio & transcripts.
+
+System is now: - Efficient (streams to disk, not memory).
+- Scalable (long sessions supported).
+- Production-ready (robust error handling, safe resource cleanup, thread
+safety).
