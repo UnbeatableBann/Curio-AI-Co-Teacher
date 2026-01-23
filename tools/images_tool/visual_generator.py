@@ -5,8 +5,8 @@ import aiohttp
 from langgraph.graph import StateGraph, END, START
 import requests
 
-from .image_pipeline.app import ingest_imageurl
-from .image_sources import (
+from images_tool.image_pipeline.app import ingest_imageurl
+from images_tool.image_sources import (
     multi_modal_faiss_search,
     search_google,
     search_unsplash,

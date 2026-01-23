@@ -1,7 +1,9 @@
 import asyncio
 import pickle
 import random
+import sys
 from io import BytesIO
+from pathlib import Path
 from typing import Any, Dict, List, Union
 
 import aiohttp
@@ -9,9 +11,15 @@ import clip
 import faiss
 import requests
 import torch
-from config.settings import settings
 from PIL import Image
 from sentence_transformers import SentenceTransformer
+
+# Add project root to path for imports
+project_root = Path(__file__).parent.parent.parent
+if str(project_root) not in sys.path:
+    sys.path.insert(0, str(project_root))
+
+from config.settings import settings
 
 from .image_pipeline.clip_embedder import CLIPEmbedder
 from .image_pipeline.faiss_db import FAISSDatabase

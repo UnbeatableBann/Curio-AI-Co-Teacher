@@ -4,12 +4,30 @@ from PIL import Image
 from io import BytesIO
 from typing import List, Tuple, Dict, Optional
 import torch
+import os
+import shutil
 
 
 class CLIPEmbedder:
     def __init__(self):
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
-        self.model, self.preprocess = clip.load("ViT-B/32", device=self.device)
+        try:
+            self.model, self.preprocess = clip.load("ViT-B/32", device=self.device)
+        except RuntimeError as e:
+            if "checksum" in str(e).lower():
+                # Clear corrupted cache and retry
+                cache_dir = os.path.expanduser("~/.cache/clip")
+                if os.path.exists(cache_dir):
+                    print(f"[WARNING] CLIP model cache corrupted. Clearing cache at {cache_dir}...")
+                    try:
+                        shutil.rmtree(cache_dir)
+                        print("[INFO] Cache cleared. Re-downloading model...")
+                    except Exception as cleanup_error:
+                        print(f"[ERROR] Failed to clear cache: {cleanup_error}")
+                # Retry loading after clearing cache
+                self.model, self.preprocess = clip.load("ViT-B/32", device=self.device)
+            else:
+                raise
         self.model.eval()
 
     def _load_image_from_url(self, url: str) -> Optional[Image.Image]:

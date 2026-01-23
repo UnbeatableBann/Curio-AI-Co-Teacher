@@ -28,7 +28,7 @@ except ImportError:
 
 
 class GeminiClient:
-    def __init__(self, model: str = "gemini-2.5-flash"):
+    def __init__(self, model: str = "gemini-3-flash-preview"):
         if genai is None:
             raise RuntimeError("google package not installed.")
         self.api_key = settings.GEMINI_API_KEY
@@ -417,8 +417,8 @@ class BrainRunner:
             except Exception as e:
                 print("Error during loop:", e)
                 break
-            break
-            #await asyncio.sleep(5)  # cycle every 5 seconds
+            #break
+            await asyncio.sleep(5)  # cycle every 5 seconds
 
 
 async def start_autonomous_brain():
