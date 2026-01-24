@@ -1,4 +1,5 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, UploadFile, File, Form
+from reverie_sdk import ReverieClient
 from pydantic import BaseModel
 from typing import Optional
 import logging
@@ -21,6 +22,11 @@ app = FastAPI(
     title="Curio Autonomous Brain API",
     description="API wrapper for the Curio AI Co-Teacher autonomous brain.",
     version="1.0.0",
+)
+
+reverie_client = ReverieClient(
+    api_key=settings.REVERIE_API_KEY,
+    app_id=settings.REVERIE_APP_ID,
 )
 
 
@@ -46,6 +52,50 @@ async def root():
             "POST /tools/summary": "Generate a summary.",
         },
     }
+
+@app.post("/transcribe-bytes")
+async def transcribe_bytes(
+    audio: UploadFile = File(...),
+    chunk_number: int = Form(...),
+    timestamp: str = Form(...),
+):
+    """
+    Transcribe uploaded audio bytes using Reverie ASR.
+    Supports chunked streaming uploads.
+    """
+    try:
+        # Read audio bytes
+        audio_bytes = await audio.read()
+
+        if not audio_bytes:
+            raise HTTPException(status_code=400, detail="Empty audio file")
+
+        logger.info(
+            f"Transcribing audio chunk={chunk_number}, "
+            f"timestamp={timestamp}, "
+            f"filename={audio.filename}"
+        )
+
+        # Call Reverie ASR
+        response = await asyncio.to_thread(
+            reverie_client.asr.stt_file,
+            src_lang="en",
+            data=audio_bytes,
+        )
+
+        return {
+            "chunk_number": chunk_number,
+            "timestamp": timestamp,
+            "filename": audio.filename,
+            "transcript": response,
+        }
+
+    except Exception as e:
+        logger.error(f"ASR transcription error: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to transcribe audio",
+        )
 
 
 @app.post("/process", response_model=BrainStateModel)

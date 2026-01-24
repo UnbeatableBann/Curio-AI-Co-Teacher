@@ -18,3 +18,4 @@ scalar-fastapi
 # torch
 # torchvision
 sentence-transformers
+reverie-sdk
