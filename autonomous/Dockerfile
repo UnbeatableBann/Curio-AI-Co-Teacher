@@ -2,6 +2,9 @@ FROM python:3.11-slim
 
 WORKDIR /app
 
+# Prevent python buffering
+ENV PYTHONUNBUFFERED=1
+
 # Install system dependencies (needed for some python packages like Pillow or others might need build tools)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \

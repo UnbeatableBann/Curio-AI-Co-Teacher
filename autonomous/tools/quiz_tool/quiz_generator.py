@@ -1,3 +1,4 @@
+import asyncio
 from google import genai
 from config.settings import settings
 
@@ -9,50 +10,51 @@ client = genai.Client(api_key=settings.GEMINI_API_KEY)
 
 
 # ----------------------------
-# Core quiz generator
+# Core quiz generator (ASYNC)
 # ----------------------------
-def quiz_generator_tool(query: str, context: str) -> str:
+async def quiz_generator_tool(query: str, context: str) -> str:
     """
-    Stateless quiz generator.
-    Receives prepared context (topic/summary/transcript).
-    Returns MCQ quiz.
+    Stateless async quiz generator.
+    Runs blocking Gemini call in a thread so FastAPI event loop is not blocked.
     """
 
-    if not context or context.strip() == "":
+    if not context or not context.strip():
         return "None"
 
     prompt = f"""
-        You are an expert teacher.
+    You are an expert teacher.
 
-        Create a high-quality multiple choice quiz.
+    Create a high-quality multiple choice quiz.
 
-        Rules:
-        - Few but strong questions (5–8 max)
-        - Conceptual, not rote
-        - Mix difficulty
-        - Avoid trivial questions
+    Rules:
+    - Few but strong questions (5–8 max)
+    - Conceptual, not rote
+    - Mix difficulty
+    - Avoid trivial questions
 
-        Query:
-        {query}
+    Query:
+    {query}
 
-        Content:
-        {context}
+    Content:
+    {context}
 
-        Format:
-        Question: ...
-        A) ...
-        B) ...
-        C) ...
-        D) ...
-        (Correct Answer: X)
+    Format:
+    Question: ...
+    A) ...
+    B) ...
+    C) ...
+    D) ...
+    (Correct Answer: X)
 
-        - If the context is not related to the query, then create quiz based on the query
-        """
+    - If the context is not related to the query, then create quiz based on the query
+    """
 
-    resp = client.models.generate_content(
-        model="gemini-2.5-flash",
-        contents=prompt,
-        config={"temperature": 0.5},
-    )
+    def _generate():
+        resp = client.models.generate_content(
+            model="gemini-2.5-flash",
+            contents=prompt,
+            config={"temperature": 0.5},
+        )
+        return resp.text or "None"
 
-    return resp.text or "None"
+    return await asyncio.to_thread(_generate)

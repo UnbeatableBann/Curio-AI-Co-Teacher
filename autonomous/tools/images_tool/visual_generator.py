@@ -87,11 +87,11 @@ async def external_sources_node(state: ImageSearchState) -> ImageSearchState:
     Fetch google, unsplash, openverse in parallel and return them together.
     This avoids partial updates / concurrent writes to the same keys.
     """
-    google_task = search_google(state["session"], state["query"], num=5)
-    unsplash_task = search_unsplash(state["session"], state["query"], num=5)
-    openverse_task = search_openverse(state["session"], state["query"], num=5)
-    ddg_task = search_duckduckgo(state["session"], state["query"], num=5)
-    serpapi_task = search_serpapi(state["session"], state["query"], num_images=5)
+    google_task = search_google(state["session"], state["query"], num=2)
+    unsplash_task = search_unsplash(state["session"], state["query"], num=1)
+    openverse_task = search_openverse(state["session"], state["query"], num=1)
+    ddg_task = search_duckduckgo(state["session"], state["query"], num=2)
+    serpapi_task = search_serpapi(state["session"], state["query"], num_images=2)
 
     (
         google_results,
@@ -277,10 +277,4 @@ async def image_generator_tool(query: str):
         }
 
         final_state = await graph.ainvoke(initial_state)
-        return final_state["final_images"]
-
-
-if __name__ == "__main__":
-    query = " ch3oh chemical formula"
-    result = asyncio.run(image_generator_tool(query))
-    print("\n🚀 Final Result:", result)
+        return final_state["final_images"] or "None"

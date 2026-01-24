@@ -302,7 +302,7 @@ async def analyze_node(state: BrainState) -> BrainState:
     print("Analyzing transcript...")
     inputs = state.inputs
     transcript = inputs.get("transcript")
-    reasoner: Reasoner = inputs["reasoner"]
+    reasoner = _runner.reasoner
 
     if not transcript or not transcript.strip():
         state.reasoning_trace.append("No new transcript to analyze this cycle.")
@@ -343,7 +343,7 @@ async def analyze_node(state: BrainState) -> BrainState:
 async def plan_node(state: BrainState) -> BrainState:
     print("Planning next actions...")
     inputs = state.inputs
-    reasoner: Reasoner = inputs["reasoner"]
+    reasoner = _runner.reasoner
     actions = await reasoner.plan_the_state(state)
 
     if not isinstance(actions, dict):
@@ -385,7 +385,7 @@ async def tool_action(action: dict, state: BrainState):
         )
         return {
             "action": action,
-            "result": quiz_generator_tool(
+            "result": await quiz_generator_tool(
                 action.get("query", "Generate Quiz"), context_str
             ),
         }
@@ -402,7 +402,7 @@ async def tool_action(action: dict, state: BrainState):
         )
         return {
             "action": action,
-            "result": summary_generator_tool(
+            "result": await summary_generator_tool(
                 action.get("query", "Summarize"), context_str
             ),
         }
@@ -413,21 +413,30 @@ async def tool_action(action: dict, state: BrainState):
 
 
 async def execute_node(state: BrainState) -> BrainState:
-    print("Executing planned actions...")
-    tasks = [tool_action(action, state) for action in state.planned_actions]
+    print("Executing planned + future actions...")
+
+    # merge both queues
+    all_actions = state.planned_actions + state.future_actions
+
+    if not all_actions:
+        return state
+
+    tasks = [tool_action(action, state) for action in all_actions]
 
     results = await asyncio.gather(*tasks, return_exceptions=True)
 
-    for action, res in zip(state.planned_actions, results):
+    for action, res in zip(all_actions, results):
         if isinstance(res, Exception):
             state.failed_actions.append({"action": action, "error": str(res)})
         else:
             state.completed_actions.append(res)
 
+    # clear both queues after execution
     state.planned_actions.clear()
-    state.reasoning_trace.append("Executed planned actions")
+    state.future_actions.clear()
 
-    print(f"Executed action: {action}, result: {results}")
+    state.reasoning_trace.append("Executed planned and future actions")
+
     return state
 
 
@@ -435,7 +444,7 @@ async def monitor_node(state: BrainState) -> BrainState:
     inputs = state.inputs
     total = len(state.completed_actions) + len(state.planned_actions)
     state.progress = len(state.completed_actions) / max(1, total)
-    state.state_summary = await inputs["reasoner"].summarize_state(state)
+    state.state_summary = await _runner.reasoner.summarize_state(state)
     return state
 
 
@@ -478,7 +487,6 @@ class BrainRunner:
 
         self.state.inputs = {
             "transcript": transcript,
-            "reasoner": self.reasoner,
         }
 
         result = await self.graph.ainvoke(self.state)

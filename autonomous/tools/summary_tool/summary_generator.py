@@ -1,3 +1,4 @@
+import asyncio
 from google import genai
 from config.settings import settings
 
@@ -9,42 +10,43 @@ client = genai.Client(api_key=settings.GEMINI_API_KEY)
 
 
 # ----------------------------
-# Core summary generator
+# Core summary generator (ASYNC + non-blocking)
 # ----------------------------
-def summary_generator_tool(query: str, context: str) -> str:
+async def summary_generator_tool(query: str, context: str) -> str:
     """
-    Stateless summary generator.
-    Receives prepared context (topic/summary/transcript).
-    Returns a concise summary.
+    Stateless async summary generator.
+    Runs blocking Gemini call in a thread so FastAPI event loop is not blocked.
     """
 
-    if not context or context.strip() == "":
+    if not context or not context.strip():
         return "None"
 
     prompt = f"""
-        You are an expert educational assistant.
+    You are an expert educational assistant.
 
-        Create a high-quality summary based on the provided query and context.
+    Create a high-quality summary based on the provided query and context.
 
-        Rules:
-        - Be concise and clear.
-        - Focus on the key concepts related to the query.
-        - Use the provided context to ground your answer.
-        - If the context mentions specific topics or subtopics, ensure they are reflected.
+    Rules:
+    - Be concise and clear.
+    - Focus on the key concepts related to the query.
+    - Use the provided context to ground your answer.
+    - If the context mentions specific topics or subtopics, ensure they are reflected.
 
-        Query:
-        {query}
+    Query:
+    {query}
 
-        Content/Context:
-        {context}
+    Content/Context:
+    {context}
 
-        - If the context is not related to the query, then generate a summary based on the query alone, but note that context was insufficient.
-        """
+    - If the context is not related to the query, then generate a summary based on the query alone, but note that context was insufficient.
+    """
 
-    resp = client.models.generate_content(
-        model="gemini-2.5-flash",
-        contents=prompt,
-        config={"temperature": 0.5},
-    )
+    def _generate():
+        resp = client.models.generate_content(
+            model="gemini-2.5-flash",
+            contents=prompt,
+            config={"temperature": 0.5},
+        )
+        return resp.text or "None"
 
-    return resp.text or "None"
+    return await asyncio.to_thread(_generate)

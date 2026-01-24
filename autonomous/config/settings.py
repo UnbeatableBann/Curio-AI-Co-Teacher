@@ -17,6 +17,8 @@ class Settings(BaseSettings):
 
     UNSPLASH_ACCESS_KEY: str
 
+    SERPAPI_KEY: str
+
     model_config = SettingsConfigDict(env_file=".env")
 
 
