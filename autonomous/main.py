@@ -3,6 +3,7 @@ from pydantic import BaseModel
 from typing import Optional
 import logging
 import asyncio
+from scalar_fastapi import get_scalar_api_reference
 
 # Imports from the local package
 from brain.brain import process_transcript, _runner
@@ -140,3 +141,13 @@ async def generate_summary(req: ToolRequest):
     except Exception as e:
         logger.error(f"Summary tool error: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/scalar", include_in_schema=False)
+async def scalar_html():
+    return get_scalar_api_reference(
+        # Your OpenAPI document
+        openapi_url=app.openapi_url,
+        # Avoid CORS issues (optional)
+        scalar_proxy_url="https://proxy.scalar.com",
+    )
