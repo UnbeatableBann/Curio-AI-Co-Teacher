@@ -27,7 +27,7 @@ const Navbar = () => {
       <div className="navbar-container">
         <div className="navbar-brand" onClick={() => handleNavigation('/')}>
           <span className="brand-logo">Curio AI</span>
-          <span className="brand-subtitle">Tutor</span>
+          <span className="brand-subtitle">Co-Teacher</span>
         </div>
 
         {/* Desktop Menu */}
@@ -45,7 +45,7 @@ const Navbar = () => {
               onClick={() => handleNavigation('/autonomous')}
               className={`nav-link ${location.pathname === '/autonomous' ? 'active' : ''}`}
             >
-              Autonomous
+              Co-Teacher
             </button>
           </li>
           <li>
@@ -53,7 +53,7 @@ const Navbar = () => {
               onClick={() => handleNavigation('/non-autonomous')}
               className={`nav-link ${location.pathname === '/non-autonomous' ? 'active' : ''}`}
             >
-              Tools
+              Preparation Kit
             </button>
           </li>
         </ul>
@@ -76,10 +76,10 @@ const Navbar = () => {
           Home
         </button>
         <button onClick={() => handleNavigation('/autonomous')} className="mobile-nav-link">
-          Autonomous
+          Co-Teacher
         </button>
         <button onClick={() => handleNavigation('/non-autonomous')} className="mobile-nav-link">
-          Tools
+          Preparation Kit
         </button>
       </div>
     </nav>

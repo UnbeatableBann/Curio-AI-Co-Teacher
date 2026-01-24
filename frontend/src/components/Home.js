@@ -10,7 +10,7 @@ const Home = () => {
         <div className="home-container">
             <div className="home-content">
                 <div className="header-section">
-                    <h1 className="main-title">Curio AI Tutor</h1>
+                    <h1 className="main-title">Curio AI Co-Teacher</h1>
                     <p className="subtitle">Choose your learning experience</p>
                 </div>
 
@@ -22,7 +22,7 @@ const Home = () => {
                         <div className="card-icon">
                             <Mic size={48} />
                         </div>
-                        <h2>Autonomous</h2>
+                        <h2>Co-Teacher</h2>
                         <p>Hands-free, voice-driven AI tutoring.</p>
                     </div>
 
@@ -33,7 +33,7 @@ const Home = () => {
                         <div className="card-icon">
                             <Grid size={48} />
                         </div>
-                        <h2>Non-Autonomous</h2>
+                        <h2>Preparation Kit</h2>
                         <p>Interactive tools and file uploads.</p>
                     </div>
                 </div>

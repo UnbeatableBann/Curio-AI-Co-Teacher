@@ -1,13 +1,14 @@
 import os
 import requests
 from typing import Optional
-from typing import Optional
+
 
 # --- CONFIGURATION ---
 # Removed SentenceTransformer dependencies
 # SentenceTransformer was used for local image FAISS search
 UNSPLASH_ACCESS_KEY = os.getenv("UNSPLASH_ACCESS_KEY")
 GENERATED_IMAGE_DIR = "generated_images"
+
 
 def get_visual_for_slide(visual_hint: str) -> Optional[str]:
     # 1. Try Unsplash search first (best quality if key exists)
@@ -20,6 +21,7 @@ def get_visual_for_slide(visual_hint: str) -> Optional[str]:
     # In a real app we might use DALL-E or similar API
     return None
 
+
 def search_unsplash_image(visual_hint: str) -> Optional[str]:
     """Search Unsplash for an image matching the visual_hint."""
     if not UNSPLASH_ACCESS_KEY:
@@ -29,7 +31,7 @@ def search_unsplash_image(visual_hint: str) -> Optional[str]:
     params = {
         "query": visual_hint,
         "client_id": UNSPLASH_ACCESS_KEY,
-        "orientation": "landscape"
+        "orientation": "landscape",
     }
     try:
         response = requests.get(url, params=params, timeout=10)
@@ -41,7 +43,13 @@ def search_unsplash_image(visual_hint: str) -> Optional[str]:
             img_data = requests.get(image_url).content
             os.makedirs("unsplash_images", exist_ok=True)
             # Sanitize filename
-            safe_name = "".join([c for c in visual_hint if c.isalpha() or c.isdigit() or c==' ']).strip().replace(' ', '_')[:50]
+            safe_name = (
+                "".join(
+                    [c for c in visual_hint if c.isalpha() or c.isdigit() or c == " "]
+                )
+                .strip()
+                .replace(" ", "_")[:50]
+            )
             img_path = os.path.join("unsplash_images", f"{safe_name}.jpg")
             with open(img_path, "wb") as f:
                 f.write(img_data)
@@ -49,6 +57,7 @@ def search_unsplash_image(visual_hint: str) -> Optional[str]:
     except Exception as e:
         print(f"Unsplash search failed: {e}")
     return None
+
 
 if __name__ == "__main__":
     # Example usage
