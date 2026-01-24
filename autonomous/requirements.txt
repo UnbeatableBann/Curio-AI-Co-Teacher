@@ -15,3 +15,5 @@ huggingface_hub[hf_xet]
 ddgs
 google-search-results
 scalar-fastapi
+torch
+torchvision
