@@ -6,16 +6,13 @@ from typing import Dict, Any, Optional
 
 from langgraph.graph import StateGraph, END
 
-from brain_state import BrainState
-from del_trans_gen import transcript_generator
+from .brain_state import BrainState
 
-# from audio.orchestrator import orchestrators  # noqa: F401
-# from audio.recorder import recorder  # noqa: F401
 from config.settings import settings
 
-# from tools.quiz_tool.quiz_generator import quiz_generator_tool
-# from tools.images_tool.visual_generator import image_generator_tool
-# from tools.summary_tool.summary_agent import run_summary_agent
+from tools.quiz_tool.quiz_generator import quiz_generator_tool
+from tools.images_tool.visual_generator import image_generator_tool
+from tools.summary_tool.summary_generator import summary_generator_tool
 
 
 # ----------------------------
@@ -28,7 +25,12 @@ except ImportError:
 
 
 class GeminiClient:
-    def __init__(self, model: str = "gemini-2.5-flash", max_retries: int = 3, base_delay: float = 1.0):
+    def __init__(
+        self,
+        model: str = "gemini-2.5-flash",
+        max_retries: int = 3,
+        base_delay: float = 1.0,
+    ):
         if genai is None:
             raise RuntimeError("google package not installed.")
         self.api_key = settings.GEMINI_API_KEY
@@ -43,30 +45,40 @@ class GeminiClient:
         """Check if an error is retryable (503, 429, etc.)"""
         error_str = str(error).lower()
         error_dict = {}
-        
+
         # Try to extract error code from exception
-        if hasattr(error, 'error'):
+        if hasattr(error, "error"):
             if isinstance(error.error, dict):
                 error_dict = error.error
-            elif hasattr(error.error, '__dict__'):
+            elif hasattr(error.error, "__dict__"):
                 error_dict = error.error.__dict__
-        
+
         # Check for retryable status codes
-        status_code = error_dict.get('code', 0)
+        status_code = error_dict.get("code", 0)
         if status_code in [503, 429, 500, 502, 504]:
             return True
-        
+
         # Check error message for retryable patterns
-        if any(keyword in error_str for keyword in ['overloaded', 'unavailable', 'rate limit', 'timeout', '503', '429']):
+        if any(
+            keyword in error_str
+            for keyword in [
+                "overloaded",
+                "unavailable",
+                "rate limit",
+                "timeout",
+                "503",
+                "429",
+            ]
+        ):
             return True
-        
+
         return False
 
     async def generate(
         self, prompt: str, temperature: float = 0.2, max_tokens: int = 512
     ) -> str:
         print("Generating with Gemini LLM...")
-        
+
         last_error = None
         for attempt in range(self.max_retries):
             try:
@@ -77,13 +89,13 @@ class GeminiClient:
                     config={"temperature": temperature},
                 )
                 return resp.text
-                
+
             except Exception as e:
                 last_error = e
-                
+
                 # Check if error is retryable
                 if self._is_retryable_error(e) and attempt < self.max_retries - 1:
-                    delay = self.base_delay * (2 ** attempt)  # Exponential backoff
+                    delay = self.base_delay * (2**attempt)  # Exponential backoff
                     print(f"API error (attempt {attempt + 1}/{self.max_retries}): {e}")
                     print(f"Retrying in {delay:.1f} seconds...")
                     await asyncio.sleep(delay)
@@ -91,12 +103,14 @@ class GeminiClient:
                 else:
                     # Non-retryable error or max retries reached
                     print(f"Error during generation: {e}")
-                    if hasattr(e, 'error') and isinstance(e.error, dict):
+                    if hasattr(e, "error") and isinstance(e.error, dict):
                         print(f"Error details: {e.error}")
                     raise
-        
+
         # If we get here, all retries failed
-        raise RuntimeError(f"Failed to generate after {self.max_retries} attempts. Last error: {last_error}")
+        raise RuntimeError(
+            f"Failed to generate after {self.max_retries} attempts. Last error: {last_error}"
+        )
 
 
 # ----------------------------
@@ -110,7 +124,9 @@ class Reasoner:
         cleaned = re.sub(r"^```(?:json)?|```$", "", text)
         return json.loads(cleaned)
 
-    async def analyze_transcript(self, transcript: str, state: BrainState) -> Dict[str, Any]:
+    async def analyze_transcript(
+        self, transcript: str, state: BrainState
+    ) -> Dict[str, Any]:
         prompt = f"""
         You are Curio — an AI co-teacher that listens to classroom sessions and understands context.
 
@@ -137,10 +153,12 @@ class Reasoner:
         - transition_summary: short natural language sentence describing how the transition is with topic
         - confidence: 0–1 float (overall confidence in your analysis)
         """
-        
+
         out = await self.llm.generate(prompt, temperature=0.0)
         try:
-            res = self._safe_json_parse(out)   #this funcction is unsafe as LLM response may not be valid JSON
+            res = self._safe_json_parse(
+                out
+            )  # this funcction is unsafe as LLM response may not be valid JSON
 
             # Ensure all expected keys exist
             defaults = {
@@ -330,36 +348,65 @@ async def plan_node(state: BrainState) -> BrainState:
 
     if not isinstance(actions, dict):
         return state
-    
-    
+
     current = actions.get("current_actions", [])
     future = actions.get("future_actions", [])
     for act in current:
-        if act not in state.completed_actions and act not in state.planned_actions:                                                                                                                                                                                     
+        if act not in state.completed_actions and act not in state.planned_actions:
             state.planned_actions.append(act)
-    
+
     updated_future = []
     seen = set()
 
     # Keep only last 10 future actions to avoid explosion
-    for f in (state.future_actions[-10:] + future):
-        key = f'{f.get("type")}_{f.get("name")}'
+    for f in state.future_actions[-10:] + future:
+        key = f"{f.get('type')}_{f.get('name')}"
         if key not in seen:
             seen.add(key)
             updated_future.append(f)
 
     state.future_actions = updated_future
-    print("Total planned actions:", len(state.planned_actions), "Total future actions:", len(state.future_actions))
+    print(
+        "Total planned actions:",
+        len(state.planned_actions),
+        "Total future actions:",
+        len(state.future_actions),
+    )
     return state
 
 
-async def tool_action(action: dict):
+async def tool_action(action: dict, state: BrainState):
     if action["type"] == "quiz":
-        return {"action": action, "result": "Quiz executed"}
+        # Extract context to give to the agent
+        context_str = (
+            f"Topic: {state.context.get('current_topic')}, "
+            f"Subtopic: {state.context.get('current_subtopic')}, "
+            f"Recent Summary: {state.context.get('current_transcript_summary')}"
+        )
+        return {
+            "action": action,
+            "result": quiz_generator_tool(
+                action.get("query", "Generate Quiz"), context_str
+            ),
+        }
+
     if action["type"] == "image":
-        return {"action": action, "result": "Image executed"}
+        return {"action": action, "result": await image_generator_tool(action["query"])}
+
     if action["type"] == "summary":
-        return {"action": action, "result": "Summary executed"}
+        # Extract context to give to the agent
+        context_str = (
+            f"Topic: {state.context.get('current_topic')}, "
+            f"Subtopic: {state.context.get('current_subtopic')}, "
+            f"Recent Summary: {state.context.get('current_transcript_summary')}"
+        )
+        return {
+            "action": action,
+            "result": summary_generator_tool(
+                action.get("query", "Summarize"), context_str
+            ),
+        }
+
     if action["type"] == "recap":
         return {"action": action, "result": "Recap executed"}
     raise ValueError("Unknown action type")
@@ -367,10 +414,7 @@ async def tool_action(action: dict):
 
 async def execute_node(state: BrainState) -> BrainState:
     print("Executing planned actions...")
-    tasks = [
-        tool_action(action)
-        for action in state.planned_actions
-    ]
+    tasks = [tool_action(action, state) for action in state.planned_actions]
 
     results = await asyncio.gather(*tasks, return_exceptions=True)
 
@@ -426,81 +470,29 @@ class BrainRunner:
         self.graph = compiled
         self.reasoner = reasoner
         self.state = BrainState()
-        self.last_check_time = 0.0  # seconds from session start
 
-    async def loop(self):
-        while True:
-            try:
-                """                # compute audio duration so far
-                pcm_path = orchestrators._pcm_path
-                if not pcm_path or not os.path.exists(pcm_path):
-                    time.sleep(2)
-                    continue
+    async def run_transcript(self, transcript: str) -> BrainState:
+        """Process a single transcript chunk while preserving memory."""
+        if not transcript or not transcript.strip():
+            return self.state
 
-                bytes_per_sec = (
-                    orchestrators.expected_sample_rate *
-                    orchestrators.expected_sample_width *
-                    orchestrators.expected_channels
-                )
-                size_bytes = os.path.getsize(pcm_path)
-                current_time = size_bytes / bytes_per_sec
+        self.state.inputs = {
+            "transcript": transcript,
+            "reasoner": self.reasoner,
+        }
 
-                # transcribe new interval only
-                transcript = orchestrators.get_transcription_interval(self.last_check_time, current_time)
-                self.last_check_time = current_time
-                """
-
-                # transcript = orchestrators.get_live_transcription()
-                transcript = next(transcript_generator)
-                if transcript.strip():
-                    print("Running autonomous brain...")
-                    self.state.inputs = {
-                        "transcript": transcript,
-                        "reasoner": self.reasoner,
-                    }
-                    try:
-                        result = await self.graph.ainvoke(self.state)
-                        self.state = BrainState(**result)
-                        #print("Summary: ", self.state)
-                    except Exception as graph_error:
-                        print(f"Error during graph execution: {graph_error}")
-                        # Continue loop even if graph execution fails
-                        # This allows the system to recover from transient errors
-
-            except StopIteration:
-                print("Transcript generator exhausted. Stopping...")
-                break
-            except KeyboardInterrupt:
-                print("Interrupted by user. Stopping...")
-                break
-            except Exception as e:
-                print(f"Error during loop: {e}")
-                # Log error but continue running to allow recovery
-                # Only break on critical errors that prevent continuation
-                if "GEMINI_API_KEY" in str(e) or "not installed" in str(e).lower():
-                    print("Critical error detected. Stopping...")
-                    break
-            #break
-            await asyncio.sleep(5)  # cycle every 5 seconds
+        result = await self.graph.ainvoke(self.state)
+        self.state = BrainState(**result)  # persist updated memory
+        return self.state
 
 
-async def start_autonomous_brain():
-    """Run Curio Brain continuous loop asynchronously."""
-    compiled, reasoner = build_brain()
-    print("Brain built and ready.")
-    runner = BrainRunner(compiled, reasoner)
-    await runner.loop()
+_compiled_graph, _reasoner = build_brain()
+_runner = BrainRunner(_compiled_graph, _reasoner)
 
 
-if __name__ == "__main__":
-    """    
-    try: 
-            recorder.start()
-            asyncio.run(start_autonomous_brain())
-        
-        except KeyboardInterrupt:
-            print("Stopping...")
-            recorder.stop()
-            recorder.close()
+async def process_transcript(transcript: str) -> BrainState:
     """
-    asyncio.run(start_autonomous_brain())
+    Global entrypoint.
+    Memory is preserved across calls automatically.
+    """
+    return await _runner.run_transcript(transcript)

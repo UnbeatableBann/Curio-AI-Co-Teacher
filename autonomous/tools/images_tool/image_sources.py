@@ -5,16 +5,19 @@ import sys
 from io import BytesIO
 from pathlib import Path
 from typing import Any, Dict, List, Union
+
 # from duckduckgo_search import DDGS # Deprecated package name
 from ddgs import DDGS
 
 import aiohttp
+
 # import clip # Removed
 import faiss
 import requests
 import torch
 from PIL import Image
 from sentence_transformers import SentenceTransformer
+from serpapi import GoogleSearch
 
 # Add project root to path for imports
 project_root = Path(__file__).parent.parent.parent
@@ -49,7 +52,9 @@ except Exception as e:
     print(f"⚠️ Failed to load FAISS database: {e}")
 
 
-async def fetch_json(session: aiohttp.ClientSession, url: str, headers=None, params=None):
+async def fetch_json(
+    session: aiohttp.ClientSession, url: str, headers=None, params=None
+):
     async with session.get(url, headers=headers, params=params) as resp:
         if resp.status != 200:
             raise Exception(f"HTTP Error {resp.status} for {url}")
@@ -61,8 +66,9 @@ async def fetch_json(session: aiohttp.ClientSession, url: str, headers=None, par
 # -------------------------------
 
 
-
-async def search_google(session: aiohttp.ClientSession, query: str, num: int = 5) -> List[Dict]:
+async def search_google(
+    session: aiohttp.ClientSession, query: str, num: int = 5
+) -> List[Dict]:
     print(f"🔎 Searching Google for: {query}")
     if not query.strip():
         print("⚠️ Empty query for Google search.")
@@ -90,20 +96,25 @@ async def search_google(session: aiohttp.ClientSession, query: str, num: int = 5
             return []
 
         for item in items:
-            results.append({
-                "title": item.get("title"),
-                "url": item.get("link"),
-                "thumbnail": item.get("image", {}).get("thumbnailLink"),
-                "source": "google",
-                "license": "unknown",
-            })
+            results.append(
+                {
+                    "title": item.get("title"),
+                    "url": item.get("link"),
+                    "thumbnail": item.get("image", {}).get("thumbnailLink"),
+                    "source": "google",
+                    "license": "unknown",
+                }
+            )
         print(results["url"])
         return results
     except Exception as e:
-        print(f"Google search failed: {e}") 
+        print(f"Google search failed: {e}")
         return []
 
-async def search_duckduckgo(session: aiohttp.ClientSession, query: str, num: int = 5) -> List[Dict]:
+
+async def search_duckduckgo(
+    session: aiohttp.ClientSession, query: str, num: int = 5
+) -> List[Dict]:
     """
     Search DuckDuckGo for images (no API key required).
     """
@@ -112,32 +123,37 @@ async def search_duckduckgo(session: aiohttp.ClientSession, query: str, num: int
         return []
 
     try:
+
         def _ddg_search():
             with DDGS() as ddgs:
                 # keywords parameter might be positional 'query' in this version
-                results = list(ddgs.images(
-                    query,
-                    region="wt-wt",
-                    safesearch="off",
-                    size=None,
-                    type_image=None,
-                    layout=None,
-                    license_image=None,
-                    max_results=num
-                ))
+                results = list(
+                    ddgs.images(
+                        query,
+                        region="wt-wt",
+                        safesearch="off",
+                        size=None,
+                        type_image=None,
+                        layout=None,
+                        license_image=None,
+                        max_results=num,
+                    )
+                )
                 return results
 
         ddg_results = await asyncio.to_thread(_ddg_search)
-        
+
         results = []
         for item in ddg_results:
-            results.append({
-                "title": item.get("title"),
-                "url": item.get("image"),
-                "thumbnail": item.get("thumbnail"),
-                "source": "duckduckgo",
-                "license": "unknown",
-            })
+            results.append(
+                {
+                    "title": item.get("title"),
+                    "url": item.get("image"),
+                    "thumbnail": item.get("thumbnail"),
+                    "source": "duckduckgo",
+                    "license": "unknown",
+                }
+            )
         print(f"✅ DuckDuckGo returned {len(results)} images.")
         return results
 
@@ -146,8 +162,9 @@ async def search_duckduckgo(session: aiohttp.ClientSession, query: str, num: int
         return []
 
 
-
-async def search_unsplash(session: aiohttp.ClientSession, query: str, num: int = 5) -> List[Dict]:
+async def search_unsplash(
+    session: aiohttp.ClientSession, query: str, num: int = 5
+) -> List[Dict]:
     if not query.strip():
         print("⚠️ Empty query for Unsplash search.")
         return []
@@ -174,8 +191,9 @@ async def search_unsplash(session: aiohttp.ClientSession, query: str, num: int =
         return []
 
 
-
-async def search_openverse(session: aiohttp.ClientSession, query: str, num: int = 5) -> List[Dict]:
+async def search_openverse(
+    session: aiohttp.ClientSession, query: str, num: int = 5
+) -> List[Dict]:
     if not query.strip():
         print("⚠️ Empty query for Openverse search.")
         return []
@@ -196,8 +214,62 @@ async def search_openverse(session: aiohttp.ClientSession, query: str, num: int 
             for item in data.get("results", [])
         ]
         return results
+
     except Exception as e:
         print(f"Openverse search failed: {e}")
+        return []
+
+
+async def search_serpapi(
+    session: aiohttp.ClientSession, query: str, num_images: int = 5
+) -> list:
+    """
+    Asynchronously fetch image search results from SerpAPI (Google Images).
+
+    Args:
+        session (aiohttp.ClientSession): Unused, kept for consistency.
+        query (str): Search query
+        num_images (int): Number of images to fetch
+
+    Returns:
+        list: List of image result dictionaries
+    """
+
+    params = {
+        "engine": "google_images",
+        "q": query,
+        "api_key": settings.SERPAPI_KEY,
+        "num": num_images,
+    }
+
+    # SerpAPI client is blocking, so we offload it
+    loop = asyncio.get_running_loop()
+
+    try:
+        results = await loop.run_in_executor(
+            None, lambda: GoogleSearch(params).get_dict()
+        )
+
+        image_results = results.get("images_results", [])
+
+        # Normalize to our format
+        normalized_results = []
+        for item in image_results:
+            normalized_results.append(
+                {
+                    "title": item.get("title"),
+                    "url": item.get("original"),
+                    "thumbnail": item.get("thumbnail"),
+                    "source": "serpapi",
+                    "license": "unknown",
+                }
+            )
+
+        print(f"✅ SerpAPI returned {len(normalized_results)} images.")
+        return normalized_results
+
+    except Exception as e:
+        print(f"SerpAPI search failed: {e}")
         return []
 
 
@@ -209,6 +281,7 @@ async def search_faiss_by_text(query: str) -> Union[Dict[str, Any], None]:
         return None
 
     try:
+
         def _search():
             # Construct absolute paths relative to this file
             base_dir = Path(__file__).parent / "image_pipeline" / "faiss_database"
@@ -223,7 +296,9 @@ async def search_faiss_by_text(query: str) -> Union[Dict[str, Any], None]:
             distances, best_match_index = index.search(query_vector, 5)
             results = []
             for idx, dist in zip(best_match_index[0], distances[0]):
-                results.append({"url": df.iloc[idx]["photo_image_url"], "score": float(dist)})
+                results.append(
+                    {"url": df.iloc[idx]["photo_image_url"], "score": float(dist)}
+                )
             return results
 
         return await asyncio.to_thread(_search)
@@ -232,23 +307,28 @@ async def search_faiss_by_text(query: str) -> Union[Dict[str, Any], None]:
         return None
 
 
-
-async def multi_modal_faiss_search(query: Union[str, Any], top_k: int = 5) -> List[Dict[str, Any]]:
+async def multi_modal_faiss_search(
+    query: Union[str, Any], top_k: int = 5
+) -> List[Dict[str, Any]]:
     if not query:
         return []
 
     try:
         query_embedding = await asyncio.to_thread(clip_embedder.embed_captions, [query])
-        results = await asyncio.to_thread(faiss_db.search_images, query_embedding, top_k)
+        results = await asyncio.to_thread(
+            faiss_db.search_images, query_embedding, top_k
+        )
 
         detailed_results = []
         for item_id, distance in results:
             meta = faiss_db.metadata.get(item_id, {})
-            detailed_results.append({
-                "id": item_id,
-                "distance": float(distance),
-                **meta,
-            })
+            detailed_results.append(
+                {
+                    "id": item_id,
+                    "distance": float(distance),
+                    **meta,
+                }
+            )
         return detailed_results
     except Exception as e:
         print(f"Error in multi-modal FAISS search: {e}")
@@ -285,17 +365,17 @@ async def evaluate_images_with_clip(
             if response.status_code != 200:
                 print(f"      ❌ Download failed status {response.status_code}")
                 continue
-                
+
             img = Image.open(BytesIO(response.content)).convert("RGB")
-            
+
             # Embed image
             image_features = await asyncio.to_thread(clip_embedder.embed_images, [img])
-            
+
             # Calculate cosine similarity
             # Both are normalized, so dot product is cosine similarity
             # Shapes: text_features [1, D], image_features [1, D]
             similarity = torch.mm(text_features, image_features.T).item()
-            
+
             print(f"      ✅ Similarity score: {similarity:.4f}")
             scores.append((url, similarity))
         except Exception as e:
@@ -308,7 +388,9 @@ async def evaluate_images_with_clip(
         {"url": url, "score": score} for url, score in scores if score >= threshold
     ]
 
-    print(f"\n🎯 CLIP evaluation finished. {len(passed)}/{len(scores)} images passed threshold {threshold}.")
+    print(
+        f"\n🎯 CLIP evaluation finished. {len(passed)}/{len(scores)} images passed threshold {threshold}."
+    )
     for p in passed[:3]:
         print(f"   ✅ {p['url']} | score={p['score']:.4f}")
 

@@ -1,7 +1,6 @@
 from datetime import datetime, timedelta
 
 import google.generativeai as genaia
-from audio.orchestrator import orchestrators
 from dotenv import load_dotenv
 from langchain_google_genai import ChatGoogleGenerativeAI
 
@@ -21,6 +20,7 @@ llm = ChatGoogleGenerativeAI(
     google_api_key=settings.GEMINI_API_KEY,
     temperature=0.7,
 )
+
 
 # ----------------------------
 # Date Resolver Tool Function
@@ -52,6 +52,7 @@ def resolve_date(date_str: str) -> str:
         except ValueError:
             return today.strftime("%Y%m%d")  # fallback to today
 
+
 # ----------------------------
 # Tool Functions
 # ----------------------------
@@ -79,44 +80,23 @@ def generate_quiz(topic: str) -> str:
     return response.text if response.text else "None"
 
 
-def get_current_transcription(query: str) -> str:
-    """Fetch ongoing class transcription."""
-    return orchestrators.get_live_transcription() or "No live transcription."
-
-
-def get_particular_transcription(date_str: str) -> str:
-    """Fetch transcript of a particular date."""
-    return orchestrators.get_transcript_by_date(date_str) or f"No transcript found for {date_str}."
-
-
 # ----------------------------
 # Tools
 # ----------------------------
 quiz_tool = Tool(
     name="Quiz Generator",
     func=generate_quiz,
-    description="Generate a multiple-choice quiz from a topic or transcript."
+    description="Generate a multiple-choice quiz from a topic or transcript.",
 )
 
 date_tool = Tool(
     name="Date Resolver",
     func=resolve_date,
-    description="Use this tool to get date in 'YYYYMMDD'format. Convert natural language dates like 'today', 'yesterday', 'day before yesterday' into YYYYMMDD format."
+    description="Use this tool to get date in 'YYYYMMDD'format. Convert natural language dates like 'today', 'yesterday', 'day before yesterday' into YYYYMMDD format.",
 )
 
-current_transcript_tool = Tool(
-    name="Current Transcript Retrieval",
-    func=get_current_transcription,
-    description="Retrieve current class transcript of a class. Use this to know the current class context."
-)
 
-past_transcript_tool = Tool(
-    name="Past Transcript Retrieval",
-    func=get_particular_transcription,
-    description="Retrieve transcript of a specific date (YYYYMMDD). Always provide date in YYYYMMDD format."
-)
-
-tools = [quiz_tool, current_transcript_tool, past_transcript_tool, date_tool]
+tools = [quiz_tool, date_tool]
 
 # ----------------------------
 # LangChain Agent
@@ -127,6 +107,8 @@ agent = initialize_agent(
     agent=AgentType.ZERO_SHOT_REACT_DESCRIPTION,  # can also try OPENAI_FUNCTIONS
     verbose=True,
 )
+
+
 def quiz_generator_tool(query: str):
     result = agent.run(query)
     return result

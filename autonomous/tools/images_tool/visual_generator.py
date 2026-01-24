@@ -20,14 +20,15 @@ if str(project_root) not in sys.path:
 from langgraph.graph import StateGraph, END, START
 import requests
 
-from images_tool.image_pipeline.app import ingest_imageurl
-from images_tool.image_sources import (
+from .image_pipeline.app import ingest_imageurl
+from .image_sources import (
     multi_modal_faiss_search,
     search_google,
     search_unsplash,
     search_openverse,
     search_duckduckgo,
     search_faiss_by_text,
+    search_serpapi,
     evaluate_images_with_clip,
 )
 
@@ -42,6 +43,7 @@ class ImageSearchState(TypedDict):
     unsplash_results: List[Dict[str, Any]]
     openverse_results: List[Dict[str, Any]]
     ddg_results: List[Dict[str, Any]]
+    serpapi_results: List[Dict[str, Any]]
     validated_external_images: List[Dict[str, Any]]
     final_images: List[Dict[str, Any]]
     _stop: bool
@@ -89,32 +91,55 @@ async def external_sources_node(state: ImageSearchState) -> ImageSearchState:
     unsplash_task = search_unsplash(state["session"], state["query"], num=5)
     openverse_task = search_openverse(state["session"], state["query"], num=5)
     ddg_task = search_duckduckgo(state["session"], state["query"], num=5)
+    serpapi_task = search_serpapi(state["session"], state["query"], num_images=5)
 
-    google_results, unsplash_results, openverse_results, ddg_results = await asyncio.gather(
-        google_task, unsplash_task, openverse_task, ddg_task
+    (
+        google_results,
+        unsplash_results,
+        openverse_results,
+        ddg_results,
+        serpapi_results,
+    ) = await asyncio.gather(
+        google_task, unsplash_task, openverse_task, ddg_task, serpapi_task
     )
 
     # Basic type-checks to catch upstream issues early
-    if not isinstance(google_results, list): google_results = []
-    if not isinstance(unsplash_results, list): unsplash_results = []
-    if not isinstance(openverse_results, list): openverse_results = []
-    if not isinstance(ddg_results, list): ddg_results = []
+    if not isinstance(google_results, list):
+        google_results = []
+    if not isinstance(unsplash_results, list):
+        unsplash_results = []
+    if not isinstance(openverse_results, list):
+        openverse_results = []
+    if not isinstance(ddg_results, list):
+        ddg_results = []
+    if not isinstance(serpapi_results, list):
+        serpapi_results = []
 
     return {
         "google_results": google_results,
         "unsplash_results": unsplash_results,
         "openverse_results": openverse_results,
         "ddg_results": ddg_results,
+        "serpapi_results": serpapi_results,
     }
 
 
 async def clip_eval_external_node(state: ImageSearchState) -> ImageSearchState:
     urls = []
-    for source in ["google_results", "unsplash_results", "openverse_results", "ddg_results"]:
+    for source in [
+        "google_results",
+        "unsplash_results",
+        "openverse_results",
+        "ddg_results",
+        "serpapi_results",
+    ]:
         urls += [item["url"] for item in state.get(source, []) if "url" in item]
-    validated = await evaluate_images_with_clip(state["query"], urls, "external", threshold=0.18) # Lowered threshold
+    validated = await evaluate_images_with_clip(
+        state["query"], urls, "external", threshold=0.18
+    )  # Lowered threshold
     state["validated_external_images"] = validated
     return state
+
 
 async def faiss_update_node(state: ImageSearchState) -> ImageSearchState:
     """
@@ -129,8 +154,7 @@ async def faiss_update_node(state: ImageSearchState) -> ImageSearchState:
 
     # Select external images in final_images not in FAISS
     new_images = [
-        img for img in state.get("final_images", [])
-        if img["url"] not in faiss_urls
+        img for img in state.get("final_images", []) if img["url"] not in faiss_urls
     ]
     print(f"✨ [DEBUG] {len(new_images)} new images to ingest")
 
@@ -236,7 +260,6 @@ def mermaid_to_png(mermaid_code, output_path="mermaid_diagram.png"):
 # -------------------------------
 async def image_generator_tool(query: str):
     async with aiohttp.ClientSession() as session:
-
         initial_state: ImageSearchState = {
             "query": query,
             "session": session,
@@ -247,6 +270,7 @@ async def image_generator_tool(query: str):
             "unsplash_results": [],
             "openverse_results": [],
             "ddg_results": [],
+            "serpapi_results": [],
             "validated_external_images": [],
             "final_images": [],
             "_stop": False,
