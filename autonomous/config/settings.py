@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     REVERIE_API_KEY: str
     REVERIE_APP_ID: str
 
+    SUPABASE_URL: str
+    SUPABASE_KEY: str
+
     model_config = SettingsConfigDict(
         env_file=r"D:\downloads\Curio-AI-Co-Teacher\autonomous\.env"
     )

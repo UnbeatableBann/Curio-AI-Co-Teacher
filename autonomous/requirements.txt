@@ -20,3 +20,4 @@ scalar-fastapi
 sentence-transformers
 reverie-sdk
 soundfile
+supabase
