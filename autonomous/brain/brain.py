@@ -8,11 +8,14 @@ from langgraph.graph import StateGraph, END
 
 from .brain_state import BrainState
 
-from config.settings import settings
+from autonomous.config.settings import settings
 
-from tools.quiz_tool.quiz_generator import quiz_generator_tool
-from tools.images_tool.visual_generator import image_generator_tool
-from tools.summary_tool.summary_generator import summary_generator_tool
+from autonomous.tools.quiz_tool.quiz_generator import quiz_generator_tool
+from autonomous.tools.images_tool.visual_generator import image_generator_tool
+from autonomous.tools.summary_tool.summary_generator import summary_generator_tool
+from autonomous.config.logger import get_logger
+
+logger = get_logger(__name__)
 
 
 # ----------------------------
@@ -27,7 +30,7 @@ except ImportError:
 class GeminiClient:
     def __init__(
         self,
-        model: str = "gemini-2.5-flash",
+        model: str = "gemini-3-flash-preview",
         max_retries: int = 3,
         base_delay: float = 1.0,
     ):
@@ -77,7 +80,7 @@ class GeminiClient:
     async def generate(
         self, prompt: str, temperature: float = 0.2, max_tokens: int = 512
     ) -> str:
-        print("Generating with Gemini LLM...")
+        logger.info("Generating with Gemini LLM...")
 
         last_error = None
         for attempt in range(self.max_retries):
@@ -96,15 +99,18 @@ class GeminiClient:
                 # Check if error is retryable
                 if self._is_retryable_error(e) and attempt < self.max_retries - 1:
                     delay = self.base_delay * (2**attempt)  # Exponential backoff
-                    print(f"API error (attempt {attempt + 1}/{self.max_retries}): {e}")
-                    print(f"Retrying in {delay:.1f} seconds...")
+                    logger.warning(
+                        f"API error (attempt {attempt + 1}/{self.max_retries}): {e}"
+                    )
+                    logger.info(f"Retrying in {delay:.1f} seconds...")
                     await asyncio.sleep(delay)
                     continue
+
                 else:
                     # Non-retryable error or max retries reached
-                    print(f"Error during generation: {e}")
+                    logger.error(f"Error during generation: {e}")
                     if hasattr(e, "error") and isinstance(e.error, dict):
-                        print(f"Error details: {e.error}")
+                        logger.error(f"Error details: {e.error}")
                     raise
 
         # If we get here, all retries failed
@@ -154,8 +160,8 @@ class Reasoner:
         - confidence: 0–1 float (overall confidence in your analysis)
         """
 
-        out = await self.llm.generate(prompt, temperature=0.0)
         try:
+            out = await self.llm.generate(prompt, temperature=0.0)
             res = self._safe_json_parse(
                 out
             )  # this funcction is unsafe as LLM response may not be valid JSON
@@ -177,7 +183,8 @@ class Reasoner:
 
             return res
 
-        except Exception:
+        except Exception as e:
+            logger.warning(f"Analysis failed (LLM error or parse error): {e}")
             return {
                 "topic": None,
                 "subtopic": None,
@@ -200,8 +207,8 @@ class Reasoner:
 
         Return JSON with: {{ "type": "quiz|image|recap|summary|null", "payload": string, "confidence": float }}
         """
-        out = await self.llm.generate(prompt, temperature=0.0)
         try:
+            out = await self.llm.generate(prompt, temperature=0.0)
             return json.loads(out)
         except Exception:
             return None
@@ -285,21 +292,20 @@ class Reasoner:
         Do not include any explanation or text outside the JSON.
         """
 
-        out = await self.llm.generate(prompt, temperature=0.4, max_tokens=400)
         try:
+            out = await self.llm.generate(prompt, temperature=0.4, max_tokens=400)
             res = self._safe_json_parse(out)
             return res
-        except Exception:
-            actions = []
-
-        return actions
+        except Exception as e:
+            logger.warning(f"Planning failed (LLM error): {e}")
+            return []
 
 
 # ----------------------------
 # LangGraph Nodes
 # ----------------------------
 async def analyze_node(state: BrainState) -> BrainState:
-    print("Analyzing transcript...")
+    logger.info("Analyzing transcript...")
     inputs = state.inputs
     transcript = inputs.get("transcript")
     reasoner = _runner.reasoner
@@ -341,8 +347,7 @@ async def analyze_node(state: BrainState) -> BrainState:
 
 
 async def plan_node(state: BrainState) -> BrainState:
-    print("Planning next actions...")
-    inputs = state.inputs
+    logger.info("Planning next actions...")
     reasoner = _runner.reasoner
     actions = await reasoner.plan_the_state(state)
 
@@ -366,11 +371,9 @@ async def plan_node(state: BrainState) -> BrainState:
             updated_future.append(f)
 
     state.future_actions = updated_future
-    print(
-        "Total planned actions:",
-        len(state.planned_actions),
-        "Total future actions:",
-        len(state.future_actions),
+    state.future_actions = updated_future
+    logger.info(
+        f"Total planned actions: {len(state.planned_actions)} Total future actions: {len(state.future_actions)}"
     )
     return state
 
@@ -413,7 +416,7 @@ async def tool_action(action: dict, state: BrainState):
 
 
 async def execute_node(state: BrainState) -> BrainState:
-    print("Executing planned + future actions...")
+    logger.info("Executing planned + future actions...")
 
     # merge both queues
     all_actions = state.planned_actions + state.future_actions
@@ -441,7 +444,6 @@ async def execute_node(state: BrainState) -> BrainState:
 
 
 async def monitor_node(state: BrainState) -> BrainState:
-    inputs = state.inputs
     total = len(state.completed_actions) + len(state.planned_actions)
     state.progress = len(state.completed_actions) / max(1, total)
     state.state_summary = await _runner.reasoner.summarize_state(state)

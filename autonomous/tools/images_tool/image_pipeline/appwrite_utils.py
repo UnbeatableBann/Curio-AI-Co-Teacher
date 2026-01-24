@@ -1,4 +1,3 @@
-
 import os
 import uuid
 from typing import Dict, List
@@ -6,7 +5,8 @@ from typing import Dict, List
 from appwrite.client import Client
 from appwrite.input_file import InputFile
 from appwrite.services.storage import Storage
-from config.settings import settings
+
+from autonomous.config.settings import settings
 
 
 def create_appwrite_client() -> Client:
@@ -42,7 +42,7 @@ def fetch_images_from_appwrite() -> List[Dict[str, str]]:
                     f"?project={settings.APPWRITE_PROJECT_ID}&mode=admin"
                 ),
             }
-        ) 
+        )
 
     return images
 
@@ -66,7 +66,9 @@ def upload_images_to_appwrite() -> List[Dict[str, str]]:
             file_id: str = str(uuid.uuid4())
 
             input_file: InputFile = InputFile.from_path(file_path)
-            response: Dict = storage.create_file(settings.APPWRITE_BUCKET_ID, file_id, input_file)
+            response: Dict = storage.create_file(
+                settings.APPWRITE_BUCKET_ID, file_id, input_file
+            )
 
             uploaded_files.append(
                 {"file_id": file_id, "name": filename, "appwrite_id": response["$id"]}

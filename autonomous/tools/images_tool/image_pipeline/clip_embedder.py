@@ -1,37 +1,37 @@
+from io import BytesIO
+from typing import Dict, List, Optional, Tuple
 
 import requests
-from PIL import Image
-from io import BytesIO
-from typing import List, Tuple, Dict, Optional
 import torch
-import os
-import shutil
+from PIL import Image
+from transformers import CLIPModel, CLIPProcessor
 
+from autonomous.config.logger import get_logger
 
-from transformers import CLIPProcessor, CLIPModel
+logger = get_logger(__name__)
+
 
 class CLIPEmbedder:
     def __init__(self):
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
         try:
             model_id = "openai/clip-vit-base-patch32"
-            print(f"Loading CLIP model: {model_id}...")
+            logger.info(f"Loading CLIP model: {model_id}...")
             self.model = CLIPModel.from_pretrained(model_id).to(self.device)
             self.processor = CLIPProcessor.from_pretrained(model_id)
             self.model.eval()
         except Exception as e:
-            print(f"[ERROR] Failed to load CLIP model: {e}")
+            logger.error(f"Failed to load CLIP model: {e}")
             raise
 
     def _load_image_from_url(self, url: str) -> Optional[Image.Image]:
         try:
-            # Set a user-agent to avoid 403s
-            headers = {'User-Agent': 'Mozilla/5.0'}
+            headers = {"User-Agent": "Mozilla/5.0"}
             response = requests.get(url, headers=headers, timeout=5)
             response.raise_for_status()
             return Image.open(BytesIO(response.content)).convert("RGB")
         except Exception as e:
-            # print(f"[ERROR] Failed to load image from {url}: {e}")
+            logger.error(f"Failed to load image from {url}: {e}")
             return None
 
     def _load_images_from_urls(self, urls: List[str]) -> List[Optional[Image.Image]]:
@@ -44,9 +44,11 @@ class CLIPEmbedder:
     def embed_images(self, images: List[Image.Image]) -> torch.Tensor:
         if not images:
             return torch.tensor([]).to(self.device)
-        
+
         # Processor handles resizing and normalization
-        inputs = self.processor(images=images, return_tensors="pt", padding=True).to(self.device)
+        inputs = self.processor(images=images, return_tensors="pt", padding=True).to(
+            self.device
+        )
         with torch.no_grad():
             feats = self.model.get_image_features(**inputs)
         return self._normalize(feats)
@@ -54,8 +56,10 @@ class CLIPEmbedder:
     def embed_captions(self, captions: List[str]) -> torch.Tensor:
         if not captions:
             return torch.tensor([]).to(self.device)
-            
-        inputs = self.processor(text=captions, return_tensors="pt", padding=True, truncation=True).to(self.device)
+
+        inputs = self.processor(
+            text=captions, return_tensors="pt", padding=True, truncation=True
+        ).to(self.device)
         with torch.no_grad():
             feats = self.model.get_text_features(**inputs)
         return self._normalize(feats)
@@ -73,7 +77,7 @@ class CLIPEmbedder:
             if img is not None
         ]
         if not valid_pairs:
-            print("[ERROR] No valid images for embedding.")
+            logger.warning("No valid images for embedding")
             return None, None, [], []
 
         images_filtered, captions_filtered, urls_filtered = zip(*valid_pairs)

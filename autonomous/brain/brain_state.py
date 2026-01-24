@@ -1,11 +1,10 @@
-from typing import List, Dict, Any
+from typing import Any, Dict, List
+
 from pydantic import BaseModel, Field
 
 
 class BrainState(BaseModel):
-    # -------------------------
-    # 1. Current Context
-    # -------------------------
+    # Current Context
     context: Dict[str, Any] = {
         "current_topic": None,
         "current_subtopic": None,
@@ -13,31 +12,23 @@ class BrainState(BaseModel):
         "current_transcript_summary": None,
     }
 
-    # -------------------------
-    # 2. Inputs
-    # -------------------------
+    # Inputs
     inputs: Dict[str, Any] = Field(default_factory=dict)
 
-    # -------------------------
-    # 3. Memory of Session
-    # -------------------------
+    # Memory of Session
     concepts_covered: List[str] = Field(default_factory=list)
     past_summaries: List[str] = Field(default_factory=list)
     past_topics: List[str] = Field(default_factory=list)
     past_subtopics: List[str] = Field(default_factory=list)
     resources_used: List[str] = Field(default_factory=list)
 
-    # -------------------------
-    # 4. Planning
-    # -------------------------
+    # Planning
     planned_actions: List[Dict[str, Any]] = Field(default_factory=list)
     future_actions: List[Dict[str, Any]] = Field(default_factory=list)
     completed_actions: List[Dict[str, Any]] = Field(default_factory=list)
     failed_actions: List[Dict[str, Any]] = Field(default_factory=list)
 
-    # -------------------------
-    # 5. Transition Tracking
-    # -------------------------
+    # Transition Tracking
     transition: Dict[str, Any] = Field(
         default_factory=lambda: {
             "transition_type": None,
@@ -49,14 +40,10 @@ class BrainState(BaseModel):
         }
     )
 
-    # -------------------------
-    # 6. Execution Monitoring
-    # -------------------------
+    # Execution Monitoring
     progress: float = 0.0
 
-    # -------------------------
-    # 7. Meta-Cognition
-    # -------------------------
+    # Meta-Cognition
     reasoning_trace: List[str] = Field(default_factory=list)
     confidence_scores: Dict[str, float] = Field(default_factory=dict)
     learning_goals: List[str] = Field(default_factory=list)

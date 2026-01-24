@@ -2,7 +2,7 @@
 
 An intelligent classroom assistant that provides both autonomous and voice-command capabilities for educational environments.
 
-## 🎯 Features
+## Features
 
 ### Autonomous Brain
 - **Continuous Analysis**: Monitors classroom audio in real-time
@@ -21,7 +21,7 @@ An intelligent classroom assistant that provides both autonomous and voice-comma
 - **Connection Status**: WebSocket connection monitoring
 - **Responsive Design**: Works on desktop and mobile devices
 
-## 🏗️ Architecture
+## Architecture
 
 ```
 curio_ai_co_teacher/
@@ -42,7 +42,7 @@ curio_ai_co_teacher/
     └── settings.py        # Environment settings
 ```
 
-## 🚀 Quick Start
+## Quick Start
 
 ### 1. Install Dependencies
 
@@ -94,7 +94,7 @@ Open your browser and navigate to:
 http://localhost:8000
 ```
 
-## 🎮 Usage
+## Usage
 
 ### Starting the System
 
@@ -128,7 +128,7 @@ Click **"Stop System"** to:
 - Disable wake word detection
 - Halt autonomous brain processing
 
-## 🔧 API Endpoints
+## API Endpoints
 
 ### REST Endpoints
 
@@ -144,7 +144,7 @@ Click **"Stop System"** to:
 - `ws://localhost:8000/ws/autonomous` - Autonomous brain results
 - `ws://localhost:8000/ws/voice` - Voice command results
 
-## 🧠 Autonomous Brain
+## Autonomous Brain
 
 The autonomous brain uses LangGraph to create a continuous processing loop:
 
@@ -163,7 +163,7 @@ The brain maintains comprehensive state including:
 - Execution monitoring (completed/failed actions)
 - Meta-cognition (reasoning traces, confidence scores)
 
-## 🎤 Audio System
+## Audio System
 
 ### Components
 
@@ -179,7 +179,7 @@ The brain maintains comprehensive state including:
 - Live transcription capabilities
 - Automatic WAV conversion and storage
 
-## 🛠️ Tools
+## Tools
 
 ### Quiz Generator
 - Creates multiple-choice questions
@@ -196,13 +196,13 @@ The brain maintains comprehensive state including:
 - Supports date range queries
 - Maintains historical summaries
 
-## 🔒 Security Considerations
+## Security Considerations
 
 - All API keys should be stored in environment variables
 - WebSocket connections are not authenticated (suitable for local use)
 - Audio data is stored locally and can be configured for encryption
 
-## 🐛 Troubleshooting
+## Troubleshooting
 
 ### Common Issues
 
@@ -219,7 +219,7 @@ Check the console output for detailed logging information. The system logs:
 - AI tool execution
 - Error messages and stack traces
 
-## 📝 Development
+## Development
 
 ### Adding New Tools
 
@@ -236,11 +236,11 @@ Modify `brain.py` to:
 - Create specialized execution nodes
 - Enhance state management
 
-## 📄 License
+## License
 
 This project is for educational and research purposes. Please ensure compliance with all API terms of service and local regulations regarding audio recording and AI usage in educational settings.
 
-## 🤝 Contributing
+## Contributing
 
 1. Fork the repository
 2. Create a feature branch
@@ -248,11 +248,3 @@ This project is for educational and research purposes. Please ensure compliance 
 4. Test thoroughly
 5. Submit a pull request
 
-## 📞 Support
-
-For issues and questions:
-1. Check the troubleshooting section
-2. Review the logs for error messages
-3. Verify all dependencies are installed
-4. Ensure all API keys are valid and active
-"# Curio-AI-Co-Teacher" 

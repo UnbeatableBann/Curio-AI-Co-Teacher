@@ -18,12 +18,14 @@ class Settings(BaseSettings):
     UNSPLASH_ACCESS_KEY: str
 
     SERPAPI_KEY: str
-    
+
     # Reverie SDK for Speech-to-Text
     REVERIE_API_KEY: str
     REVERIE_APP_ID: str
 
-    model_config = SettingsConfigDict(env_file=".env")
+    model_config = SettingsConfigDict(
+        env_file=r"D:\downloads\Curio-AI-Co-Teacher\autonomous\.env"
+    )
 
 
 settings = Settings()

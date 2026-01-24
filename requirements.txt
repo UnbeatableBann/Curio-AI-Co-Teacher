@@ -34,3 +34,4 @@ uvicorn
 websockets
 pydantic
 pydantic-settings
+python-dotenv

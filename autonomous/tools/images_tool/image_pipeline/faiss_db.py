@@ -1,4 +1,3 @@
-
 import os
 import pickle
 from typing import Any, Dict, List, Tuple, Union
@@ -6,6 +5,10 @@ from typing import Any, Dict, List, Tuple, Union
 import faiss
 import numpy as np
 import torch
+
+from autonomous.config.logger import get_logger
+
+logger = get_logger(__name__)
 
 
 class FAISSDatabase:
@@ -26,9 +29,11 @@ class FAISSDatabase:
         self.text_index = faiss.IndexFlatL2(dimension)
         self.image_ids: List[str] = []
         self.text_ids: List[str] = []
-        self.metadata: Dict[str, Dict[str, str]] = {} 
+        self.metadata: Dict[str, Dict[str, str]] = {}
 
-    def _tensor_to_numpy(self, tensor: Union[torch.Tensor, None]) -> Union[None, np.ndarray]:
+    def _tensor_to_numpy(
+        self, tensor: Union[torch.Tensor, None]
+    ) -> Union[None, np.ndarray]:
         """
         Convert a PyTorch tensor to a NumPy array.
 
@@ -48,7 +53,7 @@ class FAISSDatabase:
         text_embeddings: torch.Tensor,
         image_ids: List[str],
         text_ids: List[str],
-        metadata: Dict[str, Dict[str, str]] = None
+        metadata: Dict[str, Dict[str, str]] = None,
     ) -> str:
         """
         Add image and text embeddings to their respective FAISS indexes with optional metadata.
@@ -68,7 +73,9 @@ class FAISSDatabase:
             txt_np = self._tensor_to_numpy(text_embeddings)
 
             if img_np.shape[1] != self.dimension or txt_np.shape[1] != self.dimension:
-                raise ValueError("Embedding dimensions do not match FAISS index dimension.")
+                raise ValueError(
+                    "Embedding dimensions do not match FAISS index dimension."
+                )
 
             self.image_index.add(img_np)
             self.text_index.add(txt_np)
@@ -83,9 +90,9 @@ class FAISSDatabase:
         except Exception as e:
             return f"[ERROR] Failed to add embeddings: {e}"
 
-
-
-    def search_images(self, query_embedding: torch.Tensor, k: int = 1) -> List[Tuple[str, float]]:
+    def search_images(
+        self, query_embedding: torch.Tensor, k: int = 1
+    ) -> List[Tuple[str, float]]:
         """
         Search the text FAISS index for the most similar embeddings.
 
@@ -99,7 +106,9 @@ class FAISSDatabase:
         try:
             query_np = self._tensor_to_numpy(query_embedding)
             if query_np.shape[1] != self.dimension:
-                raise ValueError("Query embedding dimension does not match FAISS index dimension.")
+                raise ValueError(
+                    "Query embedding dimension does not match FAISS index dimension."
+                )
 
             distances, indices = self.image_index.search(query_np, k)
 
@@ -110,11 +119,12 @@ class FAISSDatabase:
 
             return results
         except Exception as e:
-            print(f"[ERROR] Image search failed: {e}")
+            logger.error(f"Image search failed: {e}")
             return []
 
-
-    def search_texts(self, query_embedding: torch.Tensor, k: int = 1) -> List[Tuple[str, float]]:
+    def search_texts(
+        self, query_embedding: torch.Tensor, k: int = 1
+    ) -> List[Tuple[str, float]]:
         """
         Search the text FAISS index for the most similar embeddings.
 
@@ -128,7 +138,9 @@ class FAISSDatabase:
         try:
             query_np = self._tensor_to_numpy(query_embedding)
             if query_np.shape[1] != self.dimension:
-                raise ValueError("Query embedding dimension does not match FAISS index dimension.")
+                raise ValueError(
+                    "Query embedding dimension does not match FAISS index dimension."
+                )
 
             distances, indices = self.text_index.search(query_np, k)
 
@@ -138,9 +150,8 @@ class FAISSDatabase:
                     results.append((self.text_ids[idx], float(dist)))
             return results
         except Exception as e:
-            print(f"[ERROR] Text search failed: {e}")
+            logger.error(f"Text search failed: {e}")
             return []
-
 
     def save(self, folder_path: str) -> None:
         """
@@ -160,16 +171,18 @@ class FAISSDatabase:
             faiss.write_index(self.text_index, text_index_path)
 
             with open(metadata_path, "wb") as f:
-                pickle.dump({
-                    "image_ids": self.image_ids,
-                    "text_ids": self.text_ids,
-                    "metadata": self.metadata
-                }, f)
+                pickle.dump(
+                    {
+                        "image_ids": self.image_ids,
+                        "text_ids": self.text_ids,
+                        "metadata": self.metadata,
+                    },
+                    f,
+                )
 
-            print(f"[SUCCESS] Database saved at: {folder_path}")
+            logger.info(f"Database saved at: {folder_path}")
         except Exception as e:
-            print(f"[ERROR] Failed to save FAISS database: {e}")
-
+            logger.error(f"Failed to save FAISS database: {e}")
 
     def load(self, folder_path: str) -> None:
         """
@@ -192,6 +205,6 @@ class FAISSDatabase:
                 self.text_ids = meta.get("text_ids", [])
                 self.metadata = meta.get("metadata", {})
 
-            print(f"[SUCCESS] Database loaded from: {folder_path}")
+            logger.info(f"Database loaded from: {folder_path}")
         except Exception as e:
-            print(f"[ERROR] Failed to load FAISS database: {e}")
+            logger.error(f"Failed to load FAISS database: {e}")

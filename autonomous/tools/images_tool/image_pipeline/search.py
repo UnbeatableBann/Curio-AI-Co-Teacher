@@ -1,9 +1,9 @@
-
 from typing import Any, Dict, List, Union
 
 import torch
-from .clip_embedder import CLIPEmbedder
-from .faiss_db import FAISSDatabase
+
+from autonomous.tools.images_tool.image_pipeline.clip_embedder import CLIPEmbedder
+from autonomous.tools.images_tool.image_pipeline.faiss_db import FAISSDatabase
 
 
 def semantic_search(
@@ -30,12 +30,12 @@ def semantic_search(
     """
     # Generate query embedding based on query type
     if query_type == "text":
-        query_embedding = clip_embedder.embed_captions([query]) # [1, D]
+        query_embedding = clip_embedder.embed_captions([query])  # [1, D]
     elif query_type == "image":
         # Expect a PIL Image here; if a tensor is provided, raise for clarity.
         if isinstance(query, torch.Tensor):
-            raise ValueError("For image queries, pass a PIL.Image (or adapt embedder)." )
-        query_embedding = clip_embedder.embed_images([query]) # [1, D]
+            raise ValueError("For image queries, pass a PIL.Image (or adapt embedder).")
+        query_embedding = clip_embedder.embed_images([query])  # [1, D]
     else:
         raise ValueError("Invalid query_type. Use 'text' or 'image'.")
 
@@ -55,7 +55,7 @@ def semantic_search(
             {
                 "id": item_id,
                 "distance": distance,
-                **meta,  # Merge metadata fields dynamically
+                **meta,
             }
         )
 

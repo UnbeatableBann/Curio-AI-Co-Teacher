@@ -1,28 +1,127 @@
-from fastapi import FastAPI, HTTPException, UploadFile, File, Form
-from reverie_sdk import ReverieClient
-from pydantic import BaseModel
-from typing import Optional
-import logging
 import asyncio
-from scalar_fastapi import get_scalar_api_reference
+from typing import List, Optional
 
 # Imports from the local package
-from brain.brain import process_transcript, _runner
-from brain.brain_state import BrainState as BrainStateModel
+from autonomous.brain.brain import _runner, process_transcript
+from autonomous.brain.brain_state import BrainState as BrainStateModel
+from fastapi import (
+    FastAPI,
+    File,
+    Form,
+    HTTPException,
+    UploadFile,
+    WebSocket,
+    WebSocketDisconnect,
+)
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+from reverie_sdk import ReverieClient
+from scalar_fastapi import get_scalar_api_reference
+from autonomous.tools.images_tool.visual_generator import image_generator_tool
+from autonomous.tools.quiz_tool.quiz_generator import quiz_generator_tool
+from autonomous.tools.summary_tool.summary_generator import summary_generator_tool
 
-from tools.quiz_tool.quiz_generator import quiz_generator_tool
-from tools.images_tool.visual_generator import image_generator_tool
-from tools.summary_tool.summary_generator import summary_generator_tool
+from autonomous.config.settings import settings
+
+from autonomous.config.logger import get_logger
 
 # Setup logging
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger("curio.brain.api")
+logger = get_logger("curio.brain.api")
+
+# Lock to ensure sequential processing of brain tasks
+processing_lock = asyncio.Lock()
 
 app = FastAPI(
     title="Curio Autonomous Brain API",
     description="API wrapper for the Curio AI Co-Teacher autonomous brain.",
     version="1.0.0",
 )
+
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+# -------------------------------------------------------------------------
+# WebSocket Manager
+# -------------------------------------------------------------------------
+class ConnectionManager:
+    def __init__(self):
+        self.active_connections: List[WebSocket] = []
+
+    async def connect(self, websocket: WebSocket):
+        await websocket.accept()
+        self.active_connections.append(websocket)
+
+    def disconnect(self, websocket: WebSocket):
+        self.active_connections.remove(websocket)
+
+    async def broadcast(self, message: dict):
+        for connection in self.active_connections:
+            try:
+                await connection.send_json(message)
+            except Exception as e:
+                logger.error(f"Error broadcasting to websocket: {e}")
+
+
+manager = ConnectionManager()
+
+
+@app.websocket("/ws/home")
+async def websocket_endpoint(websocket: WebSocket):
+    await manager.connect(websocket)
+    try:
+        while True:
+            # Keep connection alive
+            await websocket.receive_text()
+    except WebSocketDisconnect:
+        manager.disconnect(websocket)
+
+
+async def broadcast_state(state: BrainStateModel):
+    """
+    Parses the brain state and broadcasts relevant updates to the frontend.
+    """
+    try:
+        payload = {
+            "images": [],
+            "quiz": [],
+            "summary": state.context.get("current_transcript_summary") or "",
+            "model": state.context.get("current_transcript_summary") or "Processing...",
+        }
+
+        for action_result in state.completed_actions:
+            # Each result is {"action": input_action, "result": output}
+            if not isinstance(action_result, dict):
+                continue
+
+            action = action_result.get("action", {})
+            result = action_result.get("result")
+            action_type = action.get("type")
+
+            if action_type == "image":
+                if isinstance(result, list):
+                    payload["images"].extend(result)
+
+            elif action_type == "quiz":
+                if isinstance(result, list):
+                    payload["quiz"].extend(result)
+
+            elif action_type == "summary":
+                # result is string
+                if isinstance(result, str):
+                    payload["summary"] = result
+
+        await manager.broadcast(payload)
+
+    except Exception as e:
+        logger.error(f"Error preparing broadcast: {e}")
+
 
 reverie_client = ReverieClient(
     api_key=settings.REVERIE_API_KEY,
@@ -39,6 +138,11 @@ class ToolRequest(BaseModel):
     context: Optional[str] = "General context"
 
 
+@app.get("/api/health")
+async def health_check():
+    return {"status": "ok"}
+
+
 @app.get("/")
 async def root():
     return {
@@ -52,6 +156,7 @@ async def root():
             "POST /tools/summary": "Generate a summary.",
         },
     }
+
 
 @app.post("/transcribe-bytes")
 async def transcribe_bytes(
@@ -83,11 +188,39 @@ async def transcribe_bytes(
             data=audio_bytes,
         )
 
+        logger.info(f"Transcription result: {response}")
+
+        # Extract text from response
+        transcript_text = ""
+        # Check for object attributes based on log: id, text, final, cause, success, confidence, display_text
+        if hasattr(response, "display_text") and response.display_text:
+            transcript_text = response.display_text
+        elif hasattr(response, "text") and response.text:
+            transcript_text = response.text
+        elif isinstance(response, dict):
+            transcript_text = response.get("display_text") or response.get("text") or ""
+        elif isinstance(response, str):
+            transcript_text = response
+
+        # Process the transcript with the brain
+        if transcript_text and transcript_text.strip():
+            logger.info(f"Processing transcript text with brain: {transcript_text}")
+            # Ensure sequential processing
+            async with processing_lock:
+                try:
+                    updated_state = await process_transcript(transcript_text)
+                    # Broadcast updates to frontend via WebSocket
+                    await broadcast_state(updated_state)
+                except Exception as brain_error:
+                    logger.error(f"Brain processing failed: {brain_error}")
+                    # Continue execution to return transcript
+                    pass
+
         return {
             "chunk_number": chunk_number,
             "timestamp": timestamp,
             "filename": audio.filename,
-            "transcript": response,
+            "transcript": transcript_text,
         }
 
     except Exception as e:

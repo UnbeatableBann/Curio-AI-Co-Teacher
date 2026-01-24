@@ -1,17 +1,12 @@
 import asyncio
+
 from google import genai
-from config.settings import settings
 
+from autonomous.config.settings import settings
 
-# ----------------------------
-# Gemini client (modern SDK)
-# ----------------------------
 client = genai.Client(api_key=settings.GEMINI_API_KEY)
 
 
-# ----------------------------
-# Core summary generator (ASYNC + non-blocking)
-# ----------------------------
 async def summary_generator_tool(query: str, context: str) -> str:
     """
     Stateless async summary generator.
@@ -43,7 +38,7 @@ async def summary_generator_tool(query: str, context: str) -> str:
 
     def _generate():
         resp = client.models.generate_content(
-            model="gemini-2.5-flash",
+            model="gemini-3-flash-preview",
             contents=prompt,
             config={"temperature": 0.5},
         )

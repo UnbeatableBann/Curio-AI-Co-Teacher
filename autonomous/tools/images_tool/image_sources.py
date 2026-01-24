@@ -1,55 +1,42 @@
 import asyncio
 import pickle
 import random
-import sys
 from io import BytesIO
 from pathlib import Path
 from typing import Any, Dict, List, Union
 
-# from duckduckgo_search import DDGS # Deprecated package name
-from ddgs import DDGS
-
 import aiohttp
-
-# import clip # Removed
 import faiss
 import requests
 import torch
+from ddgs import DDGS
 from PIL import Image
 from sentence_transformers import SentenceTransformer
 from serpapi import GoogleSearch
 
-# Add project root to path for imports
-project_root = Path(__file__).parent.parent.parent
-if str(project_root) not in sys.path:
-    sys.path.insert(0, str(project_root))
+from autonomous.config.logger import get_logger
+from autonomous.config.settings import settings
+from autonomous.tools.images_tool.image_pipeline.clip_embedder import CLIPEmbedder
+from autonomous.tools.images_tool.image_pipeline.faiss_db import FAISSDatabase
 
-from config.settings import settings
-
-from .image_pipeline.clip_embedder import CLIPEmbedder
-from .image_pipeline.faiss_db import FAISSDatabase
+logger = get_logger(__name__)
 
 # Load Models
 sentence_model = SentenceTransformer("all-MiniLM-L6-v2")
 device = "cuda" if torch.cuda.is_available() else "cpu"
-# model, preprocess = clip.load("ViT-B/32", device=device) # Removed: replaced by clip_embedder with transformers
 
 faiss_db: FAISSDatabase = FAISSDatabase()
 clip_embedder: CLIPEmbedder = CLIPEmbedder()
 
-# Load FAISS database
 try:
-    # database is located in tools/faiss_database
-    # current file is tools/images_tool/image_sources.py
-    # so we go up two levels to tools, then into faiss_database
     db_path = Path(__file__).resolve().parent.parent / "faiss_database"
     if db_path.exists():
-        print(f"Loading FAISS database from {db_path}")
+        logger.info(f"Loading FAISS database from {db_path}")
         faiss_db.load(str(db_path))
     else:
-        print(f"⚠️ FAISS database not found at {db_path}")
+        logger.warning(f"FAISS database not found at {db_path}")
 except Exception as e:
-    print(f"⚠️ Failed to load FAISS database: {e}")
+    logger.error(f"Failed to load FAISS database: {e}")
 
 
 async def fetch_json(
@@ -61,17 +48,12 @@ async def fetch_json(
         return await resp.json()
 
 
-# -------------------------------
-# External Sources
-# -------------------------------
-
-
 async def search_google(
     session: aiohttp.ClientSession, query: str, num: int = 5
 ) -> List[Dict]:
-    print(f"🔎 Searching Google for: {query}")
+    logger.info(f"Searching Google for: {query}")
     if not query.strip():
-        print("⚠️ Empty query for Google search.")
+        logger.warning("Empty query for Google search")
         return []
 
     url = "https://www.googleapis.com/customsearch/v1"
@@ -92,7 +74,7 @@ async def search_google(
         data = await fetch_json(session, url, params=params)
         items = data.get("items", [])
         if not items:
-            print("⚠️ No Google results found.")
+            logger.info("No Google results found")
             return []
 
         for item in items:
@@ -105,10 +87,10 @@ async def search_google(
                     "license": "unknown",
                 }
             )
-        print(results["url"])
+        logger.debug(f"Google returned {len(results)} results")
         return results
     except Exception as e:
-        print(f"Google search failed: {e}")
+        logger.error(f"Google search failed: {e}")
         return []
 
 
@@ -118,7 +100,7 @@ async def search_duckduckgo(
     """
     Search DuckDuckGo for images (no API key required).
     """
-    print(f"🔎 Searching DuckDuckGo for: {query}")
+    logger.info(f"Searching DuckDuckGo for: {query}")
     if not query.strip():
         return []
 
@@ -154,11 +136,11 @@ async def search_duckduckgo(
                     "license": "unknown",
                 }
             )
-        print(f"✅ DuckDuckGo returned {len(results)} images.")
+        logger.info(f"DuckDuckGo returned {len(results)} images")
         return results
 
     except Exception as e:
-        print(f"❌ DuckDuckGo search failed: {e}")
+        logger.error(f"DuckDuckGo search failed: {e}")
         return []
 
 
@@ -166,7 +148,7 @@ async def search_unsplash(
     session: aiohttp.ClientSession, query: str, num: int = 5
 ) -> List[Dict]:
     if not query.strip():
-        print("⚠️ Empty query for Unsplash search.")
+        logger.warning("Empty query for Unsplash search")
         return []
 
     url = "https://api.unsplash.com/search/photos"
@@ -187,7 +169,7 @@ async def search_unsplash(
         ]
         return results
     except Exception as e:
-        print(f"Unsplash search failed: {e}")
+        logger.error(f"Unsplash search failed: {e}")
         return []
 
 
@@ -195,7 +177,7 @@ async def search_openverse(
     session: aiohttp.ClientSession, query: str, num: int = 5
 ) -> List[Dict]:
     if not query.strip():
-        print("⚠️ Empty query for Openverse search.")
+        logger.warning("Empty query for Openverse search")
         return []
 
     url = "https://api.openverse.engineering/v1/images"
@@ -216,7 +198,7 @@ async def search_openverse(
         return results
 
     except Exception as e:
-        print(f"Openverse search failed: {e}")
+        logger.error(f"Openverse search failed: {e}")
         return []
 
 
@@ -265,17 +247,14 @@ async def search_serpapi(
                 }
             )
 
-        print(f"✅ SerpAPI returned {len(normalized_results)} images.")
+        logger.info(f"SerpAPI returned {len(normalized_results)} images")
         return normalized_results
 
     except Exception as e:
-        print(f"SerpAPI search failed: {e}")
+        logger.error(f"SerpAPI search failed: {e}")
         return []
 
 
-# -------------------------------
-# FAISS Search
-# -------------------------------
 async def search_faiss_by_text(query: str) -> Union[Dict[str, Any], None]:
     if not query.strip():
         return None
@@ -303,7 +282,7 @@ async def search_faiss_by_text(query: str) -> Union[Dict[str, Any], None]:
 
         return await asyncio.to_thread(_search)
     except Exception as e:
-        print(f"Error in FAISS text search: {e}")
+        logger.error(f"Error in FAISS text search: {e}")
         return None
 
 
@@ -331,13 +310,10 @@ async def multi_modal_faiss_search(
             )
         return detailed_results
     except Exception as e:
-        print(f"Error in multi-modal FAISS search: {e}")
+        logger.error(f"Error in multi-modal FAISS search: {e}")
         return []
 
 
-# -------------------------------
-# CLIP Evaluation
-# -------------------------------
 async def evaluate_images_with_clip(
     query: str, image_urls: list, check: str, threshold: float = 0.20
 ):
@@ -345,25 +321,23 @@ async def evaluate_images_with_clip(
     Evaluate a list of images against a text query using CLIP similarity.
     Filters images below a similarity threshold (default 0.20).
     """
-    print(f"\n🧪 Running CLIP evaluation for query: '{query}', {check}")
-    print(f"📸 Number of candidate images: {len(image_urls)}")
+    logger.info(f"Running CLIP evaluation for query: '{query}', {check}")
+    logger.debug(f"Number of candidate images: {len(image_urls)}")
 
-    # Embed query once
     text_features = await asyncio.to_thread(clip_embedder.embed_captions, [query])
 
     scores = []
-    # Set headers mimicking a browser to avoid 403 Forbidden on some CDNs
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36"
     }
 
     for url in image_urls:
-        print(f"   🔗 Processing image: {url}")
+        logger.debug(f"Processing image: {url}")
         try:
             # Download image (blocking, could be improved with aiohttp but keeping structure)
             response = requests.get(url, headers=headers, timeout=5)
             if response.status_code != 200:
-                print(f"      ❌ Download failed status {response.status_code}")
+                logger.warning(f"Download failed status {response.status_code}")
                 continue
 
             img = Image.open(BytesIO(response.content)).convert("RGB")
@@ -372,14 +346,12 @@ async def evaluate_images_with_clip(
             image_features = await asyncio.to_thread(clip_embedder.embed_images, [img])
 
             # Calculate cosine similarity
-            # Both are normalized, so dot product is cosine similarity
-            # Shapes: text_features [1, D], image_features [1, D]
             similarity = torch.mm(text_features, image_features.T).item()
 
-            print(f"      ✅ Similarity score: {similarity:.4f}")
+            logger.debug(f"Similarity score: {similarity:.4f}")
             scores.append((url, similarity))
         except Exception as e:
-            print(f"      ❌ Error processing image: {e}")
+            logger.warning(f"Error processing image: {e}")
             continue
 
     # Sort and filter by threshold
@@ -388,10 +360,10 @@ async def evaluate_images_with_clip(
         {"url": url, "score": score} for url, score in scores if score >= threshold
     ]
 
-    print(
-        f"\n🎯 CLIP evaluation finished. {len(passed)}/{len(scores)} images passed threshold {threshold}."
+    logger.info(
+        f"CLIP evaluation finished. {len(passed)}/{len(scores)} images passed threshold {threshold}"
     )
     for p in passed[:3]:
-        print(f"   ✅ {p['url']} | score={p['score']:.4f}")
+        logger.debug(f"{p['url']} | score={p['score']:.4f}")
 
     return passed

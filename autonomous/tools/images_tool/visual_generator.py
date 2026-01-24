@@ -1,36 +1,25 @@
 import asyncio
 import base64
 from typing import Any, Dict, List, TypedDict
+
 import aiohttp
-import sys
-import os
-from pathlib import Path
-
-# Add 'tools' directory to sys.path
-current_dir = Path(__file__).resolve().parent
-tools_dir = current_dir.parent
-if str(tools_dir) not in sys.path:
-    sys.path.insert(0, str(tools_dir))
-
-# Add project root
-project_root = tools_dir.parent
-if str(project_root) not in sys.path:
-    sys.path.insert(0, str(project_root))
-
-from langgraph.graph import StateGraph, END, START
 import requests
+from langgraph.graph import END, StateGraph
 
-from .image_pipeline.app import ingest_imageurl
-from .image_sources import (
+from autonomous.config.logger import get_logger
+from autonomous.tools.images_tool.image_pipeline.app import ingest_imageurl
+from autonomous.tools.images_tool.image_sources import (
+    evaluate_images_with_clip,
     multi_modal_faiss_search,
-    search_google,
-    search_unsplash,
-    search_openverse,
     search_duckduckgo,
     search_faiss_by_text,
+    search_google,
+    search_openverse,
     search_serpapi,
-    evaluate_images_with_clip,
+    search_unsplash,
 )
+
+logger = get_logger(__name__)
 
 
 class ImageSearchState(TypedDict):
@@ -54,13 +43,13 @@ class ImageSearchState(TypedDict):
 # -------------------------------
 async def faiss_node(state: ImageSearchState) -> ImageSearchState:
     results = await search_faiss_by_text(state["query"]) or []
-    print(f"\n📦 Retrieved {len(results)} results from FAISS (text search):")
+    logger.info(f"Retrieved {len(results)} results from FAISS (text search)")
     return {"faiss_result": results}
 
 
 async def multi_faiss_node(state: ImageSearchState) -> ImageSearchState:
     results = await multi_modal_faiss_search(state["query"]) or []
-    print(f"\n📦 Retrieved {len(results)} results from Multi-modal FAISS search:")
+    logger.info(f"Retrieved {len(results)} results from Multi-modal FAISS search")
     return {"multi_faiss_result": results}
 
 
@@ -146,25 +135,25 @@ async def faiss_update_node(state: ImageSearchState) -> ImageSearchState:
     Update FAISS DB with relevant external images using the async image pipeline.
     Only images not already in FAISS and with high similarity are ingested.
     """
-    print("\n🔍 [DEBUG] faiss_update_node started")
+    logger.info("faiss_update_node started")
 
     # Get URLs of images already in FAISS
     faiss_urls = {img["url"] for img in state.get("validated_faiss_images", [])}
-    print(f"📂 [DEBUG] FAISS currently has {len(faiss_urls)} images")
+    logger.debug(f"FAISS currently has {len(faiss_urls)} images")
 
     # Select external images in final_images not in FAISS
     new_images = [
         img for img in state.get("final_images", []) if img["url"] not in faiss_urls
     ]
-    print(f"✨ [DEBUG] {len(new_images)} new images to ingest")
+    logger.debug(f"{len(new_images)} new images to ingest")
 
     if new_images:
         await ingest_imageurl(new_images)
         state["faiss_updated"] = True
-        print("✅ [DEBUG] FAISS updated")
+        logger.info("FAISS updated")
     else:
         state["faiss_updated"] = False
-        print("⚠️ [DEBUG] No new images, FAISS not updated")
+        logger.debug("No new images, FAISS not updated")
 
     return state
 
@@ -196,7 +185,7 @@ async def aggregator_node(state: ImageSearchState) -> ImageSearchState:
 
     # Save final images
     state["final_images"] = unique_images
-    print("\n✅ Final Top Images:", state["final_images"])
+    logger.info(f"Final Top Images: {len(state['final_images'])} images selected")
     return state
 
 
@@ -238,11 +227,11 @@ graph = workflow.compile()
 def show_mermaid_graph(graph):
     try:
         mermaid_code = graph.get_graph().draw_mermaid()
-        print("\n🖼️ Mermaid Diagram:\n")
-        print(mermaid_code)
+        logger.info("Mermaid Diagram generated")
+        logger.debug(mermaid_code)
         mermaid_to_png(mermaid_code)
     except Exception as e:
-        print("Failed to generate Mermaid diagram:", e)
+        logger.error(f"Failed to generate Mermaid diagram: {e}")
 
 
 def mermaid_to_png(mermaid_code, output_path="mermaid_diagram.png"):

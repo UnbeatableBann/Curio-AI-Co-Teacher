@@ -18,7 +18,7 @@
 *.bat text eol=lf
 *.ps1 text eol=lf
 
-# Binary files
+# Binary file
 *.png binary
 *.jpg binary
 *.jpeg binary

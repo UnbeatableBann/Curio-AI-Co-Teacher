@@ -19,3 +19,4 @@ scalar-fastapi
 # torchvision
 sentence-transformers
 reverie-sdk
+soundfile

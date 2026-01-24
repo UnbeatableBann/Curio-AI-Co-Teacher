@@ -1,12 +1,11 @@
 import asyncio
 from itertools import islice
-from typing import List, Dict, Any
+from typing import Any, Dict, List
 
-#from appwrite_utils import fetch_images_from_appwrite
-from .blip_captioner import captioner
-from .clip_embedder import embedder
-from .faiss_db import FAISSDatabase
-from .search import semantic_search
+from autonomous.tools.images_tool.image_pipeline.blip_captioner import captioner
+from autonomous.tools.images_tool.image_pipeline.clip_embedder import embedder
+from autonomous.tools.images_tool.image_pipeline.faiss_db import FAISSDatabase
+from autonomous.tools.images_tool.image_pipeline.search import semantic_search
 
 
 async def ingest_imageurl(image_urls: List[Dict[str, Any]]) -> None:
@@ -63,6 +62,7 @@ async def ingest_imageurl(image_urls: List[Dict[str, Any]]) -> None:
     )
 
     print("Search Results:", results)
+
 
 def fetch_images_from_appwrite():
     pass
