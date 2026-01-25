@@ -206,7 +206,7 @@ const MicSection = () => {
         }
     };
 
-    const stopRecording = () => {
+    const stopRecording = async () => {
         isRecordingRef.current = false;
         setIsRecording(false);
 
@@ -224,7 +224,7 @@ const MicSection = () => {
         if (audioContextRef.current) {
             // Send final chunk before closing
             if (audioChunksRef.current.length > 0) {
-                sendAudioChunk(chunkCountRef.current);
+                await sendAudioChunk(chunkCountRef.current);
             }
             audioContextRef.current.close();
         }
@@ -236,6 +236,16 @@ const MicSection = () => {
         }
 
         audioChunksRef.current = [];
+
+        // Notify backend to stop
+        try {
+            await fetch('http://localhost:8000/stop', {
+                method: 'POST',
+            });
+            console.log('Stop signal sent to backend');
+        } catch (error) {
+            console.error('Error sending stop signal:', error);
+        }
     };
 
     const sendAudioChunk = async (chunkNum) => {

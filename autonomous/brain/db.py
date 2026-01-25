@@ -38,21 +38,22 @@ class BrainDB:
             # Extract relevant fields
             current_context = state.context or {}
 
-            data_payload = {
-                "current_transcript_summary": current_context.get(
-                    "current_transcript_summary"
-                ),
-                "current_subtopic": current_context.get("current_subtopic"),
-                "current_topic": current_context.get("current_topic"),
-                "past_subtopics": state.past_subtopics,
-                "past_topics": state.past_topics,
-                "past_summaries": state.past_summaries,
-            }
-
-            # Remove keys with None values if Supabase setup requires it,
-            # or keep them if NULL is allowed. Assuming NULL is allowed.
-
-            response = self.client.table("brain_table").insert(data_payload).execute()
+            response = (
+                self.client.table("brain_memory")
+                .insert(
+                    {
+                        "current_transcript_summary": current_context.get(
+                            "current_transcript_summary"
+                        ),
+                        "current_subtopic": current_context.get("current_subtopic"),
+                        "current_topic": current_context.get("current_topic"),
+                        "past_subtopics": state.past_subtopics,
+                        "past_topics": state.past_topics,
+                        "past_summaries": state.past_summaries,
+                    }
+                )
+                .execute()
+            )
 
             # response.data contains the inserted row(s)
             if response.data:
@@ -66,6 +67,29 @@ class BrainDB:
 
         except Exception as e:
             logger.error(f"Error saving state to Supabase: {e}")
+            return None
+
+    def get_latest_state(self) -> Optional[Dict]:
+        """
+        Fetches the latest brain state from Supabase.
+        """
+        if not self.client:
+            return None
+        try:
+            # Assuming 'created_at' or similar timestamp exists.
+            # If not, we rely on natural order or 'id' desc.
+            response = (
+                self.client.table("brain_memory")
+                .select("*")
+                .order("created_at", desc=True)
+                .limit(1)
+                .execute()
+            )
+            if response.data:
+                return response.data[0]
+            return None
+        except Exception as e:
+            logger.error(f"Error fetching latest state: {e}")
             return None
 
 

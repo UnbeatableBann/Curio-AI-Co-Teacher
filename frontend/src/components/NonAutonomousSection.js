@@ -14,9 +14,6 @@ const NonAutonomousSection = () => {
     alert('Brainstorm feature coming soon!');
   };
 
-  const handleComingSoon = () => {
-    alert('This feature is coming soon!');
-  };
 
   return (
     <section className="non-autonomous-section">
@@ -112,18 +109,11 @@ const NonAutonomousSection = () => {
               </p>
             </div>
 
-            <div className="tool-card coming-soon" onClick={handleComingSoon}>
+            <div className="tool-card" onClick={() => navigate('/smart-notebook')}>
               <div className="tool-icon">
                 <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                   <path
-                    d="M12 22C17.5228 22 22 17.5228 22 12C22 6.47715 17.5228 2 12 2C6.47715 2 2 6.47715 2 12C2 17.5228 6.47715 22 12 22Z"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                  <path
-                    d="M12 8V12L15 15"
+                    d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"
                     stroke="currentColor"
                     strokeWidth="2"
                     strokeLinecap="round"
@@ -131,11 +121,10 @@ const NonAutonomousSection = () => {
                   />
                 </svg>
               </div>
-              <h3 className="tool-title">Coming Soon</h3>
+              <h3 className="tool-title">Smart Notebook</h3>
               <p className="tool-description">
-                Exciting new features on the way
+                View your AI-generated summaries and visual notes
               </p>
-              <span className="coming-soon-badge">Soon</span>
             </div>
           </div>
         </div>

@@ -21,6 +21,8 @@ from autonomous.tools.images_tool.visual_generator import image_generator_tool
 from autonomous.tools.quiz_tool.quiz_generator import quiz_generator_tool
 from autonomous.tools.summary_tool.summary_generator import summary_generator_tool
 from autonomous.brain.db import brain_db
+from smart_notebook.generator import notebook_generator
+from smart_notebook.db import notebook_db
 
 from autonomous.config.settings import settings
 
@@ -282,20 +284,20 @@ async def reset_brain_state():
 
 @app.post("/stop")
 async def stop_session():
-    """
-    Stops the current session and saves the brain state to the database.
-    """
-    logger.info("Stop signal received. Saving brain state...")
-    # Run DB operation in thread pool to avoid blocking event loop
-    result = await asyncio.to_thread(brain_db.save_state, _runner.state)
+  """
+  Stops the current session and saves the brain state to the database.
+  """
+  logger.info("Stop signal received. Saving brain state...")
+  # Run DB operation in thread pool to avoid blocking event loop
+  result = await asyncio.to_thread(brain_db.save_state, _runner.state)
 
-    if result:
-        # Supabase returns the inserted row as a dict, usually with 'id'
-        saved_id = result.get("id") or "unknown"
-        return {"message": "Session stopped and state saved.", "id": saved_id}
-    else:
-        # If saving failed, we still return 200 ok for the stop action, but with a warning message
-        return {"message": "Session stopped, but failed to save state (check logs)."}
+  if result:
+    # Supabase returns the inserted row as a dict, usually with 'id'
+    saved_id = result.get("id") or "unknown"
+    return {"message": "Session stopped and state saved.", "id": saved_id}
+  else:
+    # If saving failed, we still return 200 ok for the stop action, but with a warning message
+    return {"message": "Session stopped, but failed to save state (check logs)."}
 
 
 # -------------------------------------------------------------------------
