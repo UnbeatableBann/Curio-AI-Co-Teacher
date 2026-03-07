@@ -49,3 +49,6 @@ transcripts/
 # 3D models (uncomment if you don't want these tracked)
 # 3D Model/
 
+generated_pptx/
+test_output
+uploads/
