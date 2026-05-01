@@ -54,21 +54,21 @@ Curio-AI-Co-Teacher/
 ### 1. Autonomous Classroom Flow (`autonomous/`)
 
 1. Frontend records microphone audio in browser and sends PCM chunks to `POST /transcribe-bytes`.
-2. Autonomous API transcribes chunks via Reverie SDK.
+2. Autonomous API transcribes chunks via Whisper.
 3. Transcript text is sent to LangGraph brain (`process_transcript`).
 4. Brain pipeline runs:
    - `analyze`: infer topic/subtopic/phase/summary
    - `plan`: create current + future actions
    - `execute`: run tools (quiz/image/summary)
 5. Results are broadcast to frontend over `ws://localhost:8000/ws/home`.
-6. On stop (`POST /stop`), brain state is saved to Supabase (`brain_memory` table).
+6. On stop (`POST /stop`), brain state is saved to Appwrite (`brain_memory` table).
 
 ### 2. Smart Notebook Flow (`smart_notebook/`)
 
-1. Smart Notebook API reads latest autonomous brain state from Supabase via `brain_db.get_latest_state()`.
+1. Smart Notebook API reads latest autonomous brain state from Appwrite via `brain_db.get_latest_state()`.
 2. Gemini generates structured student notes.
 3. Optional educational visual is generated (Gemini image model) and returned as Base64.
-4. Final note is stored in Supabase (`smart_notes` table).
+4. Final note is stored in Appwrite (`smart_notes` table).
 5. Frontend page fetches notes from `GET http://localhost:8002/notebook/all`.
 
 ### 3. PPT Generation Flow (`ai-ppt-generator/`)
@@ -86,8 +86,8 @@ Curio-AI-Co-Teacher/
 - `frontend -> autonomous` via HTTP + WebSocket (`:8000`)
 - `frontend -> smart_notebook` via HTTP (`:8002`)
 - `frontend -> ai-ppt-generator` via HTTP (`:8000` in that service)
-- `autonomous -> Supabase` for brain memory persistence
-- `smart_notebook -> Supabase` for reading brain memory and saving notes
+- `autonomous -> Appwrite` for brain memory persistence
+- `smart_notebook -> Appwrite` for reading brain memory and saving notes
 - `autonomous/smart_notebook/ai-ppt-generator -> Gemini/Reverie/other external APIs`
 
 ### Important Note About Ports
@@ -97,7 +97,7 @@ Both `autonomous/main.py` and `ai-ppt-generator/main.py` are configured to run o
 ### Service Coupling
 
 - Smart Notebook does not call Autonomous over REST.
-- It imports shared Python modules (`autonomous.config.*`, `autonomous.brain.db`) and uses the same Supabase backend.
+- It imports shared Python modules (`autonomous.config.*`, `autonomous.brain.db`) and uses the same Appwrite backend.
 - This is tight code-level coupling inside one monorepo Python environment.
 
 ## APIs Overview
@@ -146,8 +146,8 @@ Both `autonomous/main.py` and `ai-ppt-generator/main.py` are configured to run o
 - FastAPI + Uvicorn
 - LangGraph (stateful workflow orchestration)
 - Gemini (`google-genai`) for reasoning and planning
-- Reverie SDK for STT (audio-to-text)
-- Supabase Python client for persistence
+- Whisper for STT (audio-to-text)
+- Appwrite Python client for persistence
 - FAISS + sentence-transformers + HuggingFace (image retrieval/ranking)
 - Scalar for API docs (`/scalar`)
 - Docker + Docker Compose
@@ -157,7 +157,7 @@ Both `autonomous/main.py` and `ai-ppt-generator/main.py` are configured to run o
 - FastAPI + APIRouter
 - Gemini text generation for note synthesis
 - Gemini image generation for notebook visuals
-- Supabase persistence (`smart_notes`)
+- Appwrite persistence (`smart_notes`)
 - Reuses Autonomous settings/logger/database access modules
 
 ### PPT Generator Service (`ai-ppt-generator/`)
@@ -183,8 +183,6 @@ Primary environment loading is handled in `autonomous/config/settings.py` (from 
 
 Key variables used across services include:
 - `GEMINI_API_KEY`
-- `REVERIE_API_KEY`, `REVERIE_APP_ID`
-- `SUPABASE_URL`, `SUPABASE_KEY`
 - `GOOGLE_SEARCH_API_KEY`, `GOOGLE_CX`, `SERPAPI_KEY`
 - `UNSPLASH_ACCESS_KEY`
 - `PICOVOICE_API_KEY`, `WAKEUP_WORD_PATH`
